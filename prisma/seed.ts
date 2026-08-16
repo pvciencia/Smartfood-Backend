@@ -11,21 +11,25 @@ const prisma = new PrismaClient({ adapter });
 
 async function main() {
   const adminEmail = 'admin@foodcore.com';
-  const hashedPassword = await bcrypt.hash('Admin123!', 10);
-  await prisma.user.upsert({
+  const existingAdmin = await prisma.user.findUnique({
     where: { email: adminEmail },
-    update: {
-      password: hashedPassword,
-    },
-    create: {
-      email: adminEmail,
-      password: hashedPassword,
-      firstName: 'Admin',
-      lastName: 'FoodCore',
-      role: 'ADMIN',
-    },
   });
-  console.log(`Usuario semilla actualizado/creado: ${adminEmail} / Admin123!`);
+
+  if (!existingAdmin) {
+    const hashedPassword = await bcrypt.hash('Admin123!', 10);
+    await prisma.user.create({
+      data: {
+        email: adminEmail,
+        password: hashedPassword,
+        firstName: 'Admin',
+        lastName: 'FoodCore',
+        role: 'ADMIN',
+      },
+    });
+    console.log(`Usuario semilla creado: ${adminEmail} / password123`);
+  } else {
+    console.log(`El usuario ${adminEmail} ya existe.`);
+  }
 }
 
 main()

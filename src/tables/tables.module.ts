@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { TablesController } from './tables.controller';
 import { TablesService } from './tables.service';
-import { TablesRepository } from './tables.repository';
+import { PrismaModule } from '../prisma/prisma.module';
 
 @Module({
+  imports: [PrismaModule],
   controllers: [TablesController],
-  providers: [TablesService, TablesRepository],
+  providers: [TablesService],
   exports: [TablesService],
 })
 export class TablesModule {}

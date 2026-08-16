@@ -1,7 +1,88 @@
-import { Controller } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { GetUser } from '../auth/decorators/get-user.decorator';
 import { TablesService } from './tables.service';
+import { CreateFloorDto } from './dto/create-floor.dto';
+import { CreateTableDto } from './dto/create-table.dto';
+import { CreateRoundDto } from './dto/create-round.dto';
+import { CloseTableDto } from './dto/close-table.dto';
 
 @Controller('tables')
+@UseGuards(JwtAuthGuard)
 export class TablesController {
   constructor(private readonly tablesService: TablesService) {}
+
+  // Floors
+  @Get('floors')
+  getFloors() {
+    return this.tablesService.getFloors();
+  }
+
+  @Post('floors')
+  createFloor(@Body() dto: CreateFloorDto) {
+    return this.tablesService.createFloor(dto);
+  }
+
+  @Delete('floors/:id')
+  deleteFloor(@Param('id', ParseIntPipe) id: number) {
+    return this.tablesService.deleteFloor(id);
+  }
+
+  // Tables
+  @Get()
+  getTables(@Query('floorId') floorId?: string) {
+    const fId = floorId ? parseInt(floorId, 10) : undefined;
+    return this.tablesService.getTables(fId);
+  }
+
+  @Post()
+  createTable(@Body() dto: CreateTableDto) {
+    return this.tablesService.createTable(dto);
+  }
+
+  @Get(':id')
+  getTableDetail(@Param('id', ParseIntPipe) id: number) {
+    return this.tablesService.getTableDetail(id);
+  }
+
+  @Delete(':id')
+  deleteTable(@Param('id', ParseIntPipe) id: number) {
+    return this.tablesService.deleteTable(id);
+  }
+
+  @Post(':id/open')
+  openTable(
+    @Param('id', ParseIntPipe) id: number,
+    @GetUser('id') userId: number,
+  ) {
+    return this.tablesService.openTable(id, userId);
+  }
+
+  @Post(':id/rounds')
+  addRound(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateRoundDto,
+    @GetUser('id') userId: number,
+  ) {
+    return this.tablesService.addRound(id, dto, userId);
+  }
+
+  @Post(':id/close')
+  closeTable(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CloseTableDto,
+    @GetUser('id') userId: number,
+  ) {
+    return this.tablesService.closeTable(id, dto, userId);
+  }
 }
