@@ -38,6 +38,14 @@ export class ProductsController {
     return this.productsService.deleteCategory(id);
   }
 
+  @Patch('categories/:id')
+  updateCategory(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: { isDishCategory?: boolean; isBodega?: boolean; name?: string },
+  ) {
+    return this.productsService.updateCategory(id, dto);
+  }
+
   // Products
   @Get()
   getProducts(
@@ -59,6 +67,14 @@ export class ProductsController {
     @Body() dto: UpdateProductDto,
   ) {
     return this.productsService.updateProduct(id, dto);
+  }
+
+  @Patch(':id/stock')
+  patchStock(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: { stock: number },
+  ) {
+    return this.productsService.patchStock(id, dto.stock);
   }
 
   @Delete(':id')

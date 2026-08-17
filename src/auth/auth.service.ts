@@ -148,7 +148,7 @@ export class AuthService {
           this.configService.get<string>('JWT_ACCESS_SECRET') ||
           'foodcore_jwt_access_secret_key_2026_dev',
         expiresIn: (this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') ||
-          '15m') as any,
+          '24h') as any,
       }),
       this.jwtService.signAsync(payload, {
         secret:

@@ -30,8 +30,28 @@ export class ProductsService {
     if (existing) {
       throw new BadRequestException(`La categoría '${dto.name}' ya existe`);
     }
+
     return this.prisma.productCategory.create({
-      data: { name: dto.name },
+      data: {
+        name: dto.name,
+        isDishCategory: dto.isDishCategory ?? false,
+        isBodega: dto.isBodega ?? false,
+      },
+    });
+  }
+
+  async updateCategory(id: number, dto: { isDishCategory?: boolean; isBodega?: boolean; name?: string }) {
+    const category = await this.prisma.productCategory.findUnique({ where: { id } });
+    if (!category) {
+      throw new NotFoundException('Categoría no encontrada');
+    }
+    return this.prisma.productCategory.update({
+      where: { id },
+      data: {
+        ...(dto.name && { name: dto.name }),
+        ...(dto.isDishCategory !== undefined && { isDishCategory: dto.isDishCategory }),
+        ...(dto.isBodega !== undefined && { isBodega: dto.isBodega }),
+      },
     });
   }
 
@@ -71,8 +91,11 @@ export class ProductsService {
       price: Number(p.price),
       categoryId: p.categoryId,
       category: p.category.name,
+      isDishCategory: p.category.isDishCategory,
+      isBodega: p.category.isBodega,
       isDailySpecial: p.isDailySpecial,
       dailyShift: p.dailyShift ? p.dailyShift.toLowerCase() : undefined,
+      stock: p.stock ?? 0,
     }));
   }
 
@@ -91,6 +114,7 @@ export class ProductsService {
         categoryId: dto.categoryId,
         isDailySpecial: dto.isDailySpecial ?? false,
         dailyShift: dto.dailyShift,
+        stock: dto.stock ?? 0,
       },
       include: { category: true },
     });
@@ -101,8 +125,11 @@ export class ProductsService {
       price: Number(product.price),
       categoryId: product.categoryId,
       category: product.category.name,
+      isDishCategory: product.category.isDishCategory,
+      isBodega: product.category.isBodega,
       isDailySpecial: product.isDailySpecial,
       dailyShift: product.dailyShift ? product.dailyShift.toLowerCase() : undefined,
+      stock: product.stock ?? 0,
     };
   }
 
@@ -120,6 +147,7 @@ export class ProductsService {
         ...(dto.categoryId && { categoryId: dto.categoryId }),
         ...(dto.isDailySpecial !== undefined && { isDailySpecial: dto.isDailySpecial }),
         ...(dto.dailyShift !== undefined && { dailyShift: dto.dailyShift }),
+        ...(dto.stock !== undefined && { stock: dto.stock }),
       },
       include: { category: true },
     });
@@ -130,8 +158,37 @@ export class ProductsService {
       price: Number(product.price),
       categoryId: product.categoryId,
       category: product.category.name,
+      isDishCategory: product.category.isDishCategory,
+      isBodega: product.category.isBodega,
       isDailySpecial: product.isDailySpecial,
       dailyShift: product.dailyShift ? product.dailyShift.toLowerCase() : undefined,
+      stock: product.stock ?? 0,
+    };
+  }
+
+  async patchStock(id: number, stock: number) {
+    const product = await this.prisma.product.findUnique({ where: { id } });
+    if (!product) {
+      throw new NotFoundException('Producto no encontrado');
+    }
+
+    const updated = await this.prisma.product.update({
+      where: { id },
+      data: { stock },
+      include: { category: true },
+    });
+
+    return {
+      id: updated.id,
+      name: updated.name,
+      price: Number(updated.price),
+      categoryId: updated.categoryId,
+      category: updated.category.name,
+      isDishCategory: updated.category.isDishCategory,
+      isBodega: updated.category.isBodega,
+      isDailySpecial: updated.isDailySpecial,
+      dailyShift: updated.dailyShift ? updated.dailyShift.toLowerCase() : undefined,
+      stock: updated.stock ?? 0,
     };
   }
 
@@ -140,7 +197,16 @@ export class ProductsService {
     if (!product) {
       throw new NotFoundException('Producto no encontrado');
     }
-    return this.prisma.product.delete({ where: { id } });
+
+    try {
+      return await this.prisma.product.delete({ where: { id } });
+    } catch (error) {
+      // Si el producto tiene comandas u órdenes históricas asociadas, se deshabilita para evitar fallas relacionales
+      return await this.prisma.product.update({
+        where: { id },
+        data: { isAvailable: false },
+      });
+    }
   }
 
   async toggleDailySpecial(id: number, dto: ToggleSpecialDto) {

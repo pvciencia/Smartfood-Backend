@@ -17,6 +17,8 @@ import { CreateTableDto } from './dto/create-table.dto';
 import { CreateRoundDto } from './dto/create-round.dto';
 import { CloseTableDto } from './dto/close-table.dto';
 
+import { CombineTablesDto } from './dto/combine-tables.dto';
+
 @Controller('tables')
 @UseGuards(JwtAuthGuard)
 export class TablesController {
@@ -36,6 +38,29 @@ export class TablesController {
   @Delete('floors/:id')
   deleteFloor(@Param('id', ParseIntPipe) id: number) {
     return this.tablesService.deleteFloor(id);
+  }
+
+  // Combine & Uncombine Tables
+  @Post('combine')
+  combineTables(
+    @Body() dto: CombineTablesDto,
+    @GetUser('id') userId: number,
+  ) {
+    return this.tablesService.combineTables(dto, userId);
+  }
+
+  @Post(':id/uncombine')
+  uncombineTable(@Param('id', ParseIntPipe) id: number) {
+    return this.tablesService.uncombineTable(id);
+  }
+
+  // Table History
+  @Get(':id/history')
+  getTableHistory(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('period') period?: string,
+  ) {
+    return this.tablesService.getTableHistory(id, period);
   }
 
   // Tables

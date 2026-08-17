@@ -22,4 +22,9 @@ export class UpdateProductDto {
   @IsOptional()
   @IsEnum(DailyShift)
   dailyShift?: DailyShift;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  stock?: number;
 }
