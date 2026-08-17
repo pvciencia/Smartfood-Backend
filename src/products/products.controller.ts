@@ -82,6 +82,22 @@ export class ProductsController {
     return this.productsService.deleteProduct(id);
   }
 
+  @Patch(':id/sold-out')
+  toggleSoldOut(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: { isSoldOut: boolean },
+  ) {
+    return this.productsService.toggleSoldOut(id, dto.isSoldOut);
+  }
+
+  @Patch(':id/hidden')
+  toggleHidden(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: { isHidden: boolean },
+  ) {
+    return this.productsService.toggleHidden(id, dto.isHidden);
+  }
+
   @Patch(':id/daily-special')
   toggleDailySpecial(
     @Param('id', ParseIntPipe) id: number,

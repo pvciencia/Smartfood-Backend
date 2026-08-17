@@ -105,6 +105,8 @@ model Product {
   isDailySpecial Boolean         @default(false)
   dailyShift     DailyShift?
   stock          Int?            @default(0)
+  isSoldOut      Boolean         @default(false)
+  isHidden       Boolean         @default(false)
   isAvailable    Boolean         @default(true)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
