@@ -96,6 +96,8 @@ export class ProductsService {
       isDailySpecial: p.isDailySpecial,
       dailyShift: p.dailyShift ? p.dailyShift.toLowerCase() : undefined,
       stock: p.stock ?? 0,
+      isSoldOut: p.isSoldOut,
+      isHidden: p.isHidden,
     }));
   }
 
@@ -115,6 +117,8 @@ export class ProductsService {
         isDailySpecial: dto.isDailySpecial ?? false,
         dailyShift: dto.dailyShift,
         stock: dto.stock ?? 0,
+        isSoldOut: dto.isSoldOut ?? false,
+        isHidden: dto.isHidden ?? false,
       },
       include: { category: true },
     });
@@ -130,6 +134,8 @@ export class ProductsService {
       isDailySpecial: product.isDailySpecial,
       dailyShift: product.dailyShift ? product.dailyShift.toLowerCase() : undefined,
       stock: product.stock ?? 0,
+      isSoldOut: product.isSoldOut,
+      isHidden: product.isHidden,
     };
   }
 
@@ -148,6 +154,8 @@ export class ProductsService {
         ...(dto.isDailySpecial !== undefined && { isDailySpecial: dto.isDailySpecial }),
         ...(dto.dailyShift !== undefined && { dailyShift: dto.dailyShift }),
         ...(dto.stock !== undefined && { stock: dto.stock }),
+        ...(dto.isSoldOut !== undefined && { isSoldOut: dto.isSoldOut }),
+        ...(dto.isHidden !== undefined && { isHidden: dto.isHidden }),
       },
       include: { category: true },
     });
@@ -163,6 +171,8 @@ export class ProductsService {
       isDailySpecial: product.isDailySpecial,
       dailyShift: product.dailyShift ? product.dailyShift.toLowerCase() : undefined,
       stock: product.stock ?? 0,
+      isSoldOut: product.isSoldOut,
+      isHidden: product.isHidden,
     };
   }
 
@@ -189,6 +199,64 @@ export class ProductsService {
       isDailySpecial: updated.isDailySpecial,
       dailyShift: updated.dailyShift ? updated.dailyShift.toLowerCase() : undefined,
       stock: updated.stock ?? 0,
+      isSoldOut: updated.isSoldOut,
+      isHidden: updated.isHidden,
+    };
+  }
+
+  async toggleSoldOut(id: number, isSoldOut: boolean) {
+    const product = await this.prisma.product.findUnique({ where: { id } });
+    if (!product) {
+      throw new NotFoundException('Producto no encontrado');
+    }
+
+    const updated = await this.prisma.product.update({
+      where: { id },
+      data: { isSoldOut },
+      include: { category: true },
+    });
+
+    return {
+      id: updated.id,
+      name: updated.name,
+      price: Number(updated.price),
+      categoryId: updated.categoryId,
+      category: updated.category.name,
+      isDishCategory: updated.category.isDishCategory,
+      isBodega: updated.category.isBodega,
+      isDailySpecial: updated.isDailySpecial,
+      dailyShift: updated.dailyShift ? updated.dailyShift.toLowerCase() : undefined,
+      stock: updated.stock ?? 0,
+      isSoldOut: updated.isSoldOut,
+      isHidden: updated.isHidden,
+    };
+  }
+
+  async toggleHidden(id: number, isHidden: boolean) {
+    const product = await this.prisma.product.findUnique({ where: { id } });
+    if (!product) {
+      throw new NotFoundException('Producto no encontrado');
+    }
+
+    const updated = await this.prisma.product.update({
+      where: { id },
+      data: { isHidden },
+      include: { category: true },
+    });
+
+    return {
+      id: updated.id,
+      name: updated.name,
+      price: Number(updated.price),
+      categoryId: updated.categoryId,
+      category: updated.category.name,
+      isDishCategory: updated.category.isDishCategory,
+      isBodega: updated.category.isBodega,
+      isDailySpecial: updated.isDailySpecial,
+      dailyShift: updated.dailyShift ? updated.dailyShift.toLowerCase() : undefined,
+      stock: updated.stock ?? 0,
+      isSoldOut: updated.isSoldOut,
+      isHidden: updated.isHidden,
     };
   }
 

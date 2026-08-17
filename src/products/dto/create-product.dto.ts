@@ -25,4 +25,12 @@ export class CreateProductDto {
   @IsInt()
   @Min(0)
   stock?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  isSoldOut?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isHidden?: boolean;
 }
