@@ -49,7 +49,15 @@ export class BoxService {
     }
 
     if (method && method.toUpperCase() !== 'TODOS') {
-      where.payment = { method: method.toUpperCase() as PaymentMethod };
+      let mappedMethod: PaymentMethod | undefined;
+      const upper = method.toUpperCase();
+      if (upper === 'EFECTIVO' || upper === 'CASH') mappedMethod = PaymentMethod.CASH;
+      else if (upper === 'YAPE') mappedMethod = PaymentMethod.YAPE;
+      else if (upper === 'PLIN') mappedMethod = PaymentMethod.PLIN;
+
+      if (mappedMethod) {
+        where.payment = { method: mappedMethod };
+      }
     }
 
     const orders = await this.prisma.order.findMany({
@@ -118,7 +126,7 @@ export class BoxService {
               method: o.payment.method.toLowerCase(),
               reference: o.payment.reference,
               securityCode: o.payment.securityCode,
-              comprobanteUrl: o.payment.comprobanteUrl,
+              operationDate: (o.payment as any).operationDate,
               amount: Number(o.payment.amount),
               receivedAmount: o.payment.receivedAmount
                 ? Number(o.payment.receivedAmount)
@@ -174,7 +182,11 @@ export class BoxService {
         ? {
             method: order.payment.method.toLowerCase(),
             reference: order.payment.reference,
+            securityCode: order.payment.securityCode,
+            operationDate: (order.payment as any).operationDate,
             amount: Number(order.payment.amount),
+            receivedAmount: order.payment.receivedAmount ? Number(order.payment.receivedAmount) : undefined,
+            changeAmount: order.payment.changeAmount ? Number(order.payment.changeAmount) : undefined,
             paidAt: order.payment.paidAt,
           }
         : undefined,

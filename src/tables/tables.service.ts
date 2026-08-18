@@ -281,7 +281,7 @@ export class TablesService {
               changeAmount: o.payment.changeAmount ? Number(o.payment.changeAmount) : undefined,
               reference: o.payment.reference,
               securityCode: o.payment.securityCode,
-              comprobanteUrl: o.payment.comprobanteUrl,
+              operationDate: (o.payment as any).operationDate,
               paidAt: o.payment.paidAt,
             }
           : undefined,
@@ -566,16 +566,22 @@ export class TablesService {
 
     // Save any draft lines passed in payload if order has no lines
     if (dto.lines && dto.lines.length > 0 && activeOrder.lines.length === 0) {
+      const defaultProduct = await this.prisma.product.findFirst({ select: { id: true } });
+      const defaultPid = defaultProduct?.id || 1;
+
       for (const line of dto.lines) {
-        const subtotal = line.unitPrice * line.quantity;
-        const pid = line.productId ? Number(line.productId) : 1;
+        const pName = line.productName || (line as any).name || 'Producto';
+        const uPrice = Number(line.unitPrice ?? (line as any).price ?? 0);
+        const qty = Number(line.quantity ?? (line as any).qty ?? 1);
+        const subtotal = uPrice * qty;
+        const pid = line.productId ? Number(line.productId) : defaultPid;
         await this.prisma.orderLine.create({
           data: {
             orderId: activeOrder.id,
             productId: pid,
-            productName: line.productName,
-            unitPrice: line.unitPrice,
-            quantity: line.quantity,
+            productName: pName,
+            unitPrice: uPrice,
+            quantity: qty,
             subtotal,
             notes: line.notes,
           },
@@ -606,19 +612,26 @@ export class TablesService {
       finalTotal = Number(activeOrder.totalAmount);
     }
 
+    // Map payment method safely
+    let mappedMethod: PaymentMethod = dto.method;
+    const upperMethod = String(dto.method || '').toUpperCase();
+    if (upperMethod === 'EFECTIVO' || upperMethod === 'CASH') mappedMethod = PaymentMethod.CASH;
+    else if (upperMethod === 'YAPE') mappedMethod = PaymentMethod.YAPE;
+    else if (upperMethod === 'PLIN') mappedMethod = PaymentMethod.PLIN;
+
     // Create Payment record with exact total amount and cash details
     await this.prisma.payment.create({
       data: {
         orderId: activeOrder.id,
-        method: dto.method,
+        method: mappedMethod,
         amount: finalTotal,
         receivedAmount: dto.receivedAmount,
         changeAmount: dto.changeAmount,
         reference: dto.reference,
         securityCode: dto.securityCode,
-        comprobanteUrl: dto.comprobanteUrl,
+        operationDate: dto.operationDate,
         cashierId: userId,
-      },
+      } as any,
     });
 
     // Close Order & Free Table
