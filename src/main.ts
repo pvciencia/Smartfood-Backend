@@ -24,8 +24,6 @@ async function bootstrap() {
     }),
   );
 
-  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
-
   const port = process.env.PORT ?? 4000;
   await app.listen(port);
   console.log(`Server backend running on http://localhost:${port}`);

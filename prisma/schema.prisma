@@ -181,6 +181,7 @@ model Payment {
   changeAmount   Decimal?      @db.Decimal(10, 2)
   reference      String?
   securityCode   String?
+  operationDate  String?
   comprobanteUrl String?
   cashierId      Int
   cashier        User          @relation("PaymentCashier", fields: [cashierId], references: [id], onDelete: Restrict)

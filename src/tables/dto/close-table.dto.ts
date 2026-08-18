@@ -15,7 +15,7 @@ export class CloseTableDto {
 
   @IsOptional()
   @IsString()
-  comprobanteUrl?: string;
+  operationDate?: string;
 
   @IsOptional()
   @IsNumber()

@@ -10,7 +10,6 @@ import { MenuModule } from './menu/menu.module';
 import { BoxModule } from './box/box.module';
 import { StoreModule } from './store/store.module';
 import { UsersModule } from './users/users.module';
-import { UploadsModule } from './uploads/uploads.module';
 
 @Module({
   imports: [
@@ -23,7 +22,6 @@ import { UploadsModule } from './uploads/uploads.module';
     MenuModule,
     BoxModule,
     StoreModule,
-    UploadsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
