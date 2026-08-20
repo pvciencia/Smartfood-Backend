@@ -1,0 +1,434 @@
+import { Injectable } from '@nestjs/common';
+import PDFDocument from 'pdfkit';
+import * as path from 'path';
+import * as fs from 'fs';
+
+interface ProductItem {
+  id: number;
+  name: string;
+  price: number;
+  category?: string;
+  isDailySpecial?: boolean;
+  dailyShift?: string;
+  dishType?: string | null;
+  isSoldOut?: boolean;
+  isCombo?: boolean;
+  comboDescription?: string;
+  comboItems?: {
+    id: number;
+    productName: string;
+    quantity: number;
+  }[];
+}
+
+interface MenuData {
+  dailyMenuPrice?: number;
+  dailySpecials: ProductItem[];
+  entries?: ProductItem[];
+  mainDishes?: ProductItem[];
+  combos?: ProductItem[];
+  categorizedMenu: {
+    category: string;
+    items: ProductItem[];
+  }[];
+}
+
+@Injectable()
+export class MenuPdfService {
+  private getBgImagePath(): string | null {
+    const candidates = [
+      path.join(process.cwd(), 'assets', 'images', 'background-carta.jpg'),
+      path.join(process.cwd(), 'dist', 'assets', 'images', 'background-carta.jpg'),
+      path.join(__dirname, '..', '..', 'assets', 'images', 'background-carta.jpg'),
+      path.join(process.cwd(), '..', 'foodcore-f', 'public', 'images', 'carta', 'background-carta.jpg'),
+    ];
+
+    for (const p of candidates) {
+      if (fs.existsSync(p)) return p;
+    }
+    return null;
+  }
+
+  async generateMenuPdf(data: MenuData, restaurantName = 'LA CHICHARRONERÍA'): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const doc = new PDFDocument({
+        size: 'A4',
+        margin: 36,
+        autoFirstPage: true,
+        bufferPages: true,
+      });
+
+      const buffers: Buffer[] = [];
+      doc.on('data', (chunk) => buffers.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(buffers)));
+      doc.on('error', (err) => reject(err));
+
+      const pageWidth = doc.page.width; // ~595.28
+      const pageHeight = doc.page.height; // ~841.89
+      const margin = 36;
+      const contentWidth = pageWidth - margin * 2;
+
+      const drawBackground = () => {
+        // Draw background image if available
+        const bgPath = this.getBgImagePath();
+        if (bgPath) {
+          doc.save();
+          doc.image(bgPath, 0, 0, {
+            width: pageWidth,
+            height: pageHeight,
+          });
+          // Contrast dark overlay
+          doc.rect(0, 0, pageWidth, pageHeight)
+            .fillOpacity(0.78)
+            .fill('#09090b');
+          doc.restore();
+        } else {
+          // Fallback dark gradient/fill
+          doc.save();
+          doc.rect(0, 0, pageWidth, pageHeight).fill('#09090b');
+          doc.restore();
+        }
+
+        // Decorative border
+        doc.save();
+        doc.lineWidth(1.5)
+          .strokeColor('#d97706') // Amber-600
+          .rect(margin - 10, margin - 10, contentWidth + 20, pageHeight - margin * 2 + 20)
+          .stroke();
+        doc.restore();
+      };
+
+      // Draw background on first page
+      drawBackground();
+
+      // Track cursor Y
+      let y = margin + 12;
+
+      // Helper to check page break
+      const ensureSpace = (neededHeight: number) => {
+        if (y + neededHeight > pageHeight - margin - 30) {
+          doc.addPage();
+          drawBackground();
+          y = margin + 20;
+        }
+      };
+
+      // Header Branding
+      doc.save();
+      // Badge pill
+      const badgeText = 'CARTA DIGITAL';
+      doc.fontSize(8).font('Helvetica-Bold');
+      const badgeWidth = doc.widthOfString(badgeText) + 16;
+      const badgeX = (pageWidth - badgeWidth) / 2;
+      doc.roundedRect(badgeX, y, badgeWidth, 16, 8)
+        .fillOpacity(0.2)
+        .fill('#f59e0b');
+      doc.fillOpacity(1)
+        .fillColor('#fbbf24')
+        .text(badgeText, badgeX, y + 4, { width: badgeWidth, align: 'center' });
+      y += 24;
+
+      // Restaurant Name
+      doc.fontSize(22)
+        .font('Helvetica-Bold')
+        .fillColor('#ffffff')
+        .text(restaurantName.toUpperCase(), margin, y, {
+          width: contentWidth,
+          align: 'center',
+        });
+      y += 26;
+
+      // Subtitle / Divider
+      doc.fontSize(9)
+        .font('Helvetica')
+        .fillColor('#a1a1aa')
+        .text('Carta Oficial & Platos del Día', margin, y, {
+          width: contentWidth,
+          align: 'center',
+        });
+      y += 16;
+
+      // Amber separator line
+      doc.lineWidth(1)
+        .strokeColor('#f59e0b')
+        .moveTo(margin + 40, y)
+        .lineTo(pageWidth - margin - 40, y)
+        .stroke();
+      y += 18;
+      doc.restore();
+
+      // 1. SECTION: MENÚ DEL DÍA (Entradas y Platos de Fondo con Precio General)
+      const menuPrice = data.dailyMenuPrice || 15.0;
+      const entries = data.entries || data.dailySpecials?.filter((p) => p.dishType === 'ENTRADA') || [];
+      const mainDishes = data.mainDishes || data.dailySpecials?.filter((p) => p.dishType === 'FONDO' || (!p.dishType && p.isDailySpecial)) || [];
+      const hasMenuSpecials = entries.length > 0 || mainDishes.length > 0 || (data.dailySpecials && data.dailySpecials.length > 0);
+
+      if (hasMenuSpecials) {
+        ensureSpace(70);
+
+        // Calculate Peru hour for shift label
+        const peruHour = (new Date().getUTCHours() - 5 + 24) % 24;
+        const shiftName = peruHour < 17 ? 'ALMUERZO' : 'CENA';
+
+        // Section Title: MENÚ (ALMUERZO / CENA) — S/ {price}
+        doc.save();
+        doc.roundedRect(margin, y, contentWidth, 24, 6)
+          .fillOpacity(0.25)
+          .fill('#d97706');
+        doc.fillOpacity(1)
+          .fillColor('#fbbf24')
+          .fontSize(11)
+          .font('Helvetica-Bold')
+          .text(`MENÚ (${shiftName})  —  S/ ${menuPrice.toFixed(2)}`, margin + 10, y + 6, { width: contentWidth - 20 });
+        y += 30;
+        doc.restore();
+
+        const colWidth = (contentWidth - 14) / 2;
+        const leftColX = margin;
+        const rightColX = margin + colWidth + 14;
+
+        // Subheaders for Entradas & Platos de Fondo
+        ensureSpace(24);
+        doc.save();
+        doc.fontSize(9)
+          .font('Helvetica-Bold')
+          .fillColor('#f59e0b')
+          .text('ENTRADAS', leftColX, y)
+          .text('PLATOS DE FONDO', rightColX, y);
+        y += 16;
+        doc.restore();
+
+        const maxRows = Math.max(entries.length, mainDishes.length);
+        for (let i = 0; i < maxRows; i++) {
+          ensureSpace(26);
+
+          const entryItem = entries[i];
+          const mainItem = mainDishes[i];
+
+          if (entryItem) {
+            this.renderDailyMenuItem(doc, entryItem, leftColX, y, colWidth);
+          }
+          if (mainItem) {
+            this.renderDailyMenuItem(doc, mainItem, rightColX, y, colWidth);
+          }
+
+          y += 22;
+        }
+
+        y += 14;
+      }
+
+      // 2. SECTION: COMBOS (En segundo lugar con fondo dorado especial y 2 columnas)
+      const combos = data.combos || [];
+      if (combos.length > 0) {
+        ensureSpace(70);
+
+        // Section Title: COMBOS (Fondo dorado especial idéntico a Menú)
+        doc.save();
+        doc.roundedRect(margin, y, contentWidth, 24, 6)
+          .fillOpacity(0.25)
+          .fill('#d97706');
+        doc.fillOpacity(1)
+          .fillColor('#fbbf24')
+          .fontSize(11)
+          .font('Helvetica-Bold')
+          .text('COMBOS', margin + 10, y + 6, { width: contentWidth - 20 });
+        y += 30;
+        doc.restore();
+
+        // 2 Columns: Left (Combo + Price) | Right (Contenido / Descripción)
+        const leftColWidth = 190;
+        const rightColWidth = contentWidth - leftColWidth - 14;
+        const leftColX = margin;
+        const rightColX = margin + leftColWidth + 14;
+
+        // Subheaders for Combos
+        ensureSpace(24);
+        doc.save();
+        doc.fontSize(9)
+          .font('Helvetica-Bold')
+          .fillColor('#f59e0b')
+          .text('COMBO / PRECIO', leftColX, y)
+          .text('CONTENIDO DEL COMBO', rightColX, y);
+        y += 16;
+        doc.restore();
+
+        for (const combo of combos) {
+          ensureSpace(28);
+
+          doc.save();
+
+          // Left Column: Combo Name & Price
+          const comboTitle = combo.name.toUpperCase();
+          const priceStr = combo.isSoldOut ? 'AGOTADO' : `S/ ${(Number(combo.price) || 0).toFixed(2)}`;
+
+          doc.fontSize(8.5)
+            .font('Helvetica-Bold')
+            .fillColor(combo.isSoldOut ? '#71717a' : '#ffffff')
+            .text(comboTitle, leftColX, y + 2, { width: leftColWidth - 65, ellipsis: true, lineBreak: false });
+
+          doc.fontSize(8.5)
+            .font('Helvetica-Bold')
+            .fillColor(combo.isSoldOut ? '#ef4444' : '#fbbf24')
+            .text(priceStr, leftColX + leftColWidth - 60, y + 2, { width: 58, align: 'right' });
+
+          // Right Column: Content description
+          const desc = combo.comboDescription || combo.name;
+          doc.fontSize(8)
+            .font('Helvetica')
+            .fillColor(combo.isSoldOut ? '#71717a' : '#d4d4d8')
+            .text(desc, rightColX, y + 2, { width: rightColWidth, ellipsis: true });
+
+          doc.restore();
+
+          y += 24;
+        }
+
+        y += 14;
+      }
+
+      // 3. SECTION: CATEGORÍAS DE LA CARTA PERMANENTE (Vienen después de Menú y Combos)
+      if (data.categorizedMenu && data.categorizedMenu.length > 0) {
+        for (const cat of data.categorizedMenu) {
+          if (!cat.items || cat.items.length === 0) continue;
+
+          ensureSpace(50);
+
+          // Category Header Bar
+          doc.save();
+          doc.fontSize(10)
+            .font('Helvetica-Bold')
+            .fillColor('#f59e0b')
+            .text(cat.category.toUpperCase(), margin, y);
+
+          // Category underline
+          const textW = doc.widthOfString(cat.category.toUpperCase());
+          doc.lineWidth(0.8)
+            .strokeColor('#71717a')
+            .moveTo(margin + textW + 10, y + 6)
+            .lineTo(pageWidth - margin, y + 6)
+            .stroke();
+          y += 18;
+          doc.restore();
+
+          // Render Category Items in 2 Columns
+          const colWidth = (contentWidth - 14) / 2;
+          for (let i = 0; i < cat.items.length; i += 2) {
+            ensureSpace(24);
+
+            const item1 = cat.items[i];
+            const item2 = cat.items[i + 1];
+
+            this.renderProductRow(doc, item1, margin, y, colWidth);
+            if (item2) {
+              this.renderProductRow(doc, item2, margin + colWidth + 14, y, colWidth);
+            }
+
+            y += 22;
+          }
+
+          y += 10;
+        }
+      }
+
+      // Add Footer on all buffered pages
+      const range = doc.bufferedPageRange();
+      for (let i = range.start; i < range.start + range.count; i++) {
+        doc.switchToPage(i);
+
+        // Footer Bar
+        const footerY = pageHeight - margin - 6;
+        doc.save();
+        doc.lineWidth(0.5)
+          .strokeColor('#3f3f46')
+          .moveTo(margin, footerY - 6)
+          .lineTo(pageWidth - margin, footerY - 6)
+          .stroke();
+
+        doc.fontSize(7.5)
+          .font('Helvetica')
+          .fillColor('#71717a')
+          .text('Precios en Nuevos Soles (S/). Impuestos incluidos.', margin, footerY, {
+            width: contentWidth,
+            align: 'left',
+          });
+
+        doc.text(
+          `Página ${i + 1} de ${range.count}`,
+          margin,
+          footerY,
+          { width: contentWidth, align: 'right' },
+        );
+        doc.restore();
+      }
+
+      doc.end();
+    });
+  }
+
+  private renderDailyMenuItem(
+    doc: PDFKit.PDFDocument,
+    item: ProductItem,
+    x: number,
+    y: number,
+    width: number,
+  ) {
+    doc.save();
+
+    // Name directly without any star symbol or glitch character
+    doc.fontSize(8.5)
+      .font('Helvetica-Bold')
+      .fillColor(item.isSoldOut ? '#71717a' : '#f4f4f5')
+      .text(item.name, x, y + 2, {
+        width: item.isSoldOut ? width - 55 : width,
+        ellipsis: true,
+        lineBreak: false,
+      });
+
+    // Sold Out badge if sold out (no individual price is rendered for daily specials)
+    if (item.isSoldOut) {
+      doc.fontSize(7.5)
+        .font('Helvetica-Bold')
+        .fillColor('#ef4444')
+        .text('AGOTADO', x + width - 50, y + 3, {
+          width: 50,
+          align: 'right',
+        });
+    }
+
+    doc.restore();
+  }
+
+  private renderProductRow(
+    doc: PDFKit.PDFDocument,
+    item: ProductItem,
+    x: number,
+    y: number,
+    width: number,
+  ) {
+    doc.save();
+    // Name
+    doc.fontSize(8.5)
+      .font('Helvetica')
+      .fillColor(item.isSoldOut ? '#71717a' : '#e4e4e7')
+      .text(item.name, x, y + 2, {
+        width: width - 65,
+        ellipsis: true,
+        lineBreak: false,
+      });
+
+    // Price
+    const priceText = item.isSoldOut ? 'AGOTADO' : `S/ ${(Number(item.price) || 0).toFixed(2)}`;
+    doc.fontSize(8.5)
+      .font('Helvetica-Bold')
+      .fillColor(item.isSoldOut ? '#ef4444' : '#fbbf24')
+      .text(priceText, x + width - 60, y + 2, {
+        width: 60,
+        align: 'right',
+      });
+
+    doc.restore();
+  }
+}
+
+

@@ -1,5 +1,17 @@
-import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
-import { DailyShift } from '@prisma/client';
+import {
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { DailyShift, DishType } from '@prisma/client';
+import { ComboItemDto } from './create-combo.dto';
 
 export class UpdateProductDto {
   @IsOptional()
@@ -16,12 +28,22 @@ export class UpdateProductDto {
   categoryId?: number;
 
   @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ComboItemDto)
+  items?: ComboItemDto[];
+
+  @IsOptional()
   @IsBoolean()
   isDailySpecial?: boolean;
 
   @IsOptional()
   @IsEnum(DailyShift)
   dailyShift?: DailyShift;
+
+  @IsOptional()
+  @IsEnum(DishType)
+  dishType?: DishType;
 
   @IsOptional()
   @IsInt()
@@ -36,3 +58,5 @@ export class UpdateProductDto {
   @IsBoolean()
   isHidden?: boolean;
 }
+
+

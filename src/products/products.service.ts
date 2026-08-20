@@ -3,15 +3,58 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductCategoryDto } from './dto/create-product-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ToggleSpecialDto } from './dto/toggle-special.dto';
+import { CreateComboDto } from './dto/create-combo.dto';
+import { DailyShift } from '@prisma/client';
 
 @Injectable()
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private getPeruTodayStart(): Date {
+    const now = new Date();
+    const peruTime = new Date(now.getTime() - 5 * 60 * 60 * 1000);
+    const year = peruTime.getUTCFullYear();
+    const month = peruTime.getUTCMonth();
+    const day = peruTime.getUTCDate();
+    return new Date(Date.UTC(year, month, day, 5, 0, 0));
+  }
+
+  private getPeruCurrentShift(): DailyShift {
+    const peruHour = (new Date().getUTCHours() - 5 + 24) % 24;
+    return peruHour < 17 ? DailyShift.LUNCH : DailyShift.DINNER;
+  }
+
+  @Cron('0 0 * * *', { timeZone: 'America/Lima' })
+  async handleMidnightCleanup() {
+    await this.cleanExpiredDailySpecials();
+  }
+
+  async cleanExpiredDailySpecials() {
+    try {
+      const specials = await this.prisma.product.findMany({
+        where: { isDailySpecial: true },
+        select: { id: true },
+      });
+      for (const p of specials) {
+        try {
+          await this.prisma.product.delete({ where: { id: p.id } });
+        } catch {
+          await this.prisma.product.update({
+            where: { id: p.id },
+            data: { isDailySpecial: false, isAvailable: false },
+          });
+        }
+      }
+    } catch (e) {
+      console.error('Error limpiando platos del día:', e);
+    }
+  }
 
   // Categories
   async getCategories() {
@@ -73,6 +116,29 @@ export class ProductsService {
 
   // Products
   async getProducts(categoryId?: number, search?: string) {
+    // Proactive cleanup of any outdated daily specials from previous days
+    const todayStart = this.getPeruTodayStart();
+    const expiredSpecials = await this.prisma.product.findMany({
+      where: {
+        isDailySpecial: true,
+        createdAt: { lt: todayStart },
+      },
+      select: { id: true },
+    });
+
+    if (expiredSpecials.length > 0) {
+      for (const p of expiredSpecials) {
+        try {
+          await this.prisma.product.delete({ where: { id: p.id } });
+        } catch {
+          await this.prisma.product.update({
+            where: { id: p.id },
+            data: { isDailySpecial: false, isAvailable: false },
+          });
+        }
+      }
+    }
+
     const where: any = { isAvailable: true };
     if (categoryId) where.categoryId = categoryId;
     if (search) {
@@ -81,24 +147,50 @@ export class ProductsService {
 
     const products = await this.prisma.product.findMany({
       where,
-      include: { category: true },
+      include: {
+        category: true,
+        comboItems: {
+          include: {
+            product: true,
+          },
+        },
+      },
       orderBy: { id: 'asc' },
     });
 
-    return products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      price: Number(p.price),
-      categoryId: p.categoryId,
-      category: p.category.name,
-      isDishCategory: p.category.isDishCategory,
-      isBodega: p.category.isBodega,
-      isDailySpecial: p.isDailySpecial,
-      dailyShift: p.dailyShift ? p.dailyShift.toLowerCase() : undefined,
-      stock: p.stock ?? 0,
-      isSoldOut: p.isSoldOut,
-      isHidden: p.isHidden,
-    }));
+    const activeShift = this.getPeruCurrentShift().toLowerCase();
+
+    return products.map((p) => {
+      const items = p.comboItems?.map((ci) => ({
+        id: ci.id,
+        productId: ci.productId,
+        productName: ci.product.name,
+        unitPrice: Number(ci.product.price),
+        quantity: ci.quantity,
+        subtotal: Number(ci.product.price) * ci.quantity,
+      })) ?? [];
+
+      const regularPrice = items.reduce((acc, curr) => acc + curr.subtotal, 0);
+
+      return {
+        id: p.id,
+        name: p.name,
+        price: Number(p.price),
+        categoryId: p.categoryId,
+        category: p.category.name,
+        isDishCategory: p.category.isDishCategory,
+        isBodega: p.category.isBodega,
+        isDailySpecial: p.isDailySpecial,
+        dailyShift: p.isDailySpecial ? activeShift : undefined,
+        dishType: p.dishType,
+        stock: p.stock ?? 0,
+        isSoldOut: p.isSoldOut,
+        isHidden: p.isHidden,
+        isCombo: p.isCombo,
+        items: p.isCombo ? items : undefined,
+        regularPrice: p.isCombo ? regularPrice : undefined,
+      };
+    });
   }
 
   async createProduct(dto: CreateProductDto) {
@@ -109,13 +201,17 @@ export class ProductsService {
       throw new NotFoundException('La categoría especificada no existe');
     }
 
+    const isDaily = dto.isDailySpecial ?? false;
+    const autoShift = isDaily ? this.getPeruCurrentShift() : null;
+
     const product = await this.prisma.product.create({
       data: {
         name: dto.name,
         price: dto.price,
         categoryId: dto.categoryId,
-        isDailySpecial: dto.isDailySpecial ?? false,
-        dailyShift: dto.dailyShift,
+        isDailySpecial: isDaily,
+        dailyShift: autoShift,
+        dishType: dto.dishType,
         stock: dto.stock ?? 0,
         isSoldOut: dto.isSoldOut ?? false,
         isHidden: dto.isHidden ?? false,
@@ -132,7 +228,8 @@ export class ProductsService {
       isDishCategory: product.category.isDishCategory,
       isBodega: product.category.isBodega,
       isDailySpecial: product.isDailySpecial,
-      dailyShift: product.dailyShift ? product.dailyShift.toLowerCase() : undefined,
+      dailyShift: product.isDailySpecial ? this.getPeruCurrentShift().toLowerCase() : undefined,
+      dishType: product.dishType,
       stock: product.stock ?? 0,
       isSoldOut: product.isSoldOut,
       isHidden: product.isHidden,
@@ -140,25 +237,80 @@ export class ProductsService {
   }
 
   async updateProduct(id: number, dto: UpdateProductDto) {
-    const existing = await this.prisma.product.findUnique({ where: { id } });
+    const existing = await this.prisma.product.findUnique({
+      where: { id },
+      include: { comboItems: true },
+    });
     if (!existing) {
       throw new NotFoundException('Producto no encontrado');
     }
 
-    const product = await this.prisma.product.update({
-      where: { id },
-      data: {
-        ...(dto.name && { name: dto.name }),
-        ...(dto.price !== undefined && { price: dto.price }),
-        ...(dto.categoryId && { categoryId: dto.categoryId }),
-        ...(dto.isDailySpecial !== undefined && { isDailySpecial: dto.isDailySpecial }),
-        ...(dto.dailyShift !== undefined && { dailyShift: dto.dailyShift }),
-        ...(dto.stock !== undefined && { stock: dto.stock }),
-        ...(dto.isSoldOut !== undefined && { isSoldOut: dto.isSoldOut }),
-        ...(dto.isHidden !== undefined && { isHidden: dto.isHidden }),
-      },
-      include: { category: true },
+    if (dto.items && (existing.isCombo || dto.items.length > 0)) {
+      if (dto.items.length === 0) {
+        throw new BadRequestException('El combo debe contener al menos un producto');
+      }
+
+      const productIds = dto.items.map((i) => i.productId);
+      const targetProducts = await this.prisma.product.findMany({
+        where: { id: { in: productIds } },
+      });
+
+      if (targetProducts.length !== productIds.length) {
+        throw new BadRequestException(
+          'Uno o más productos seleccionados para el combo no existen o no están disponibles',
+        );
+      }
+    }
+
+    const isDaily = dto.isDailySpecial !== undefined ? dto.isDailySpecial : existing.isDailySpecial;
+    const autoShift = isDaily ? this.getPeruCurrentShift() : null;
+
+    const product = await this.prisma.$transaction(async (tx) => {
+      if (dto.items && (existing.isCombo || dto.items.length > 0)) {
+        await tx.comboItem.deleteMany({ where: { comboId: id } });
+        await tx.comboItem.createMany({
+          data: dto.items.map((i) => ({
+            comboId: id,
+            productId: i.productId,
+            quantity: i.quantity,
+          })),
+        });
+      }
+
+      return tx.product.update({
+        where: { id },
+        data: {
+          ...(dto.name && { name: dto.name }),
+          ...(dto.price !== undefined && { price: dto.price }),
+          ...(dto.categoryId && { categoryId: dto.categoryId }),
+          ...(dto.isDailySpecial !== undefined && { isDailySpecial: dto.isDailySpecial }),
+          dailyShift: autoShift,
+          ...(dto.dishType !== undefined && { dishType: dto.dishType }),
+          ...(dto.stock !== undefined && { stock: dto.stock }),
+          ...(dto.isSoldOut !== undefined && { isSoldOut: dto.isSoldOut }),
+          ...(dto.isHidden !== undefined && { isHidden: dto.isHidden }),
+        },
+        include: {
+          category: true,
+          comboItems: {
+            include: {
+              product: true,
+            },
+          },
+        },
+      });
     });
+
+    const items = product.comboItems?.map((ci) => ({
+      id: ci.id,
+      productId: ci.productId,
+      productName: ci.product.name,
+      unitPrice: Number(ci.product.price),
+      quantity: ci.quantity,
+      subtotal: Number(ci.product.price) * ci.quantity,
+    })) ?? [];
+
+    const regularPrice = items.reduce((acc, curr) => acc + curr.subtotal, 0);
 
     return {
       id: product.id,
@@ -170,9 +322,13 @@ export class ProductsService {
       isBodega: product.category.isBodega,
       isDailySpecial: product.isDailySpecial,
       dailyShift: product.dailyShift ? product.dailyShift.toLowerCase() : undefined,
+      dishType: product.dishType,
       stock: product.stock ?? 0,
       isSoldOut: product.isSoldOut,
       isHidden: product.isHidden,
+      isCombo: product.isCombo,
+      items: product.isCombo ? items : undefined,
+      regularPrice: product.isCombo ? regularPrice : undefined,
     };
   }
 
@@ -283,13 +439,126 @@ export class ProductsService {
       throw new NotFoundException('Producto no encontrado');
     }
 
+    const autoShift = dto.isDailySpecial ? this.getPeruCurrentShift() : null;
+
     return this.prisma.product.update({
       where: { id },
       data: {
         isDailySpecial: dto.isDailySpecial,
-        dailyShift: dto.isDailySpecial ? (dto.dailyShift || 'BOTH') : null,
+        dailyShift: autoShift,
       },
       include: { category: true },
     });
+  }
+
+  async getNextComboName() {
+    const count = await this.prisma.product.count({
+      where: { isCombo: true },
+    });
+    return { name: `Combo ${count + 1}` };
+  }
+
+  async createCombo(dto: CreateComboDto) {
+    const comboName = dto.name?.trim() ? dto.name.trim() : (await this.getNextComboName()).name;
+
+    let categoryId = dto.categoryId;
+    if (!categoryId) {
+      let comboCategory = await this.prisma.productCategory.findFirst({
+        where: { name: { equals: 'Combos', mode: 'insensitive' } },
+      });
+      if (!comboCategory) {
+        comboCategory = await this.prisma.productCategory.create({
+          data: {
+            name: 'Combos',
+            isDishCategory: true,
+            isBodega: false,
+          },
+        });
+      }
+      categoryId = comboCategory.id;
+    } else {
+      const cat = await this.prisma.productCategory.findUnique({
+        where: { id: categoryId },
+      });
+      if (!cat) {
+        throw new NotFoundException('La categoría especificada no existe');
+      }
+    }
+
+    if (!dto.items || dto.items.length === 0) {
+      throw new BadRequestException('El combo debe contener al menos un producto');
+    }
+
+    const productIds = dto.items.map((i) => i.productId);
+    const existingProducts = await this.prisma.product.findMany({
+      where: { id: { in: productIds }, isAvailable: true },
+    });
+
+    if (existingProducts.length !== productIds.length) {
+      throw new BadRequestException(
+        'Uno o más productos seleccionados para el combo no existen o no están disponibles',
+      );
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.create({
+        data: {
+          name: comboName,
+          price: dto.price,
+          categoryId: categoryId!,
+          isCombo: true,
+          isDailySpecial: dto.isDailySpecial ?? false,
+          dailyShift: dto.dailyShift,
+          stock: dto.stock ?? 0,
+          isSoldOut: dto.isSoldOut ?? false,
+          isHidden: dto.isHidden ?? false,
+          comboItems: {
+            create: dto.items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+            })),
+          },
+        },
+        include: {
+          category: true,
+          comboItems: {
+            include: {
+              product: true,
+            },
+          },
+        },
+      });
+
+      return product;
+    });
+
+    const items = created.comboItems.map((ci) => ({
+      id: ci.id,
+      productId: ci.productId,
+      productName: ci.product.name,
+      unitPrice: Number(ci.product.price),
+      quantity: ci.quantity,
+      subtotal: Number(ci.product.price) * ci.quantity,
+    }));
+
+    const regularPrice = items.reduce((acc, curr) => acc + curr.subtotal, 0);
+
+    return {
+      id: created.id,
+      name: created.name,
+      price: Number(created.price),
+      categoryId: created.categoryId,
+      category: created.category.name,
+      isDishCategory: created.category.isDishCategory,
+      isBodega: created.category.isBodega,
+      isDailySpecial: created.isDailySpecial,
+      dailyShift: created.dailyShift ? created.dailyShift.toLowerCase() : undefined,
+      stock: created.stock ?? 0,
+      isSoldOut: created.isSoldOut,
+      isHidden: created.isHidden,
+      isCombo: true,
+      items,
+      regularPrice,
+    };
   }
 }
