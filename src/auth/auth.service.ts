@@ -97,12 +97,8 @@ export class AuthService {
         where: { id: payload.sub },
       });
 
-      if (!user || !user.refreshToken) {
-        throw new ForbiddenException('Acceso denegado');
-      }
-
-      if (user.refreshToken !== refreshToken) {
-        throw new ForbiddenException('Refresh Token no válido');
+      if (!user) {
+        throw new ForbiddenException('Usuario no encontrado o inactivo');
       }
 
       const tokens = await this.generateTokens(user.id, user.email, user.role);
