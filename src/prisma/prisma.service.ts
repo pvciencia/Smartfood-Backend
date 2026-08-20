@@ -7,7 +7,11 @@ import { Pool } from 'pg';
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
     const connectionString = process.env.DATABASE_URL;
-    const pool = new Pool({ connectionString });
+    const isLocal = !connectionString || connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
+    const pool = new Pool({
+      connectionString,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+    });
     const adapter = new PrismaPg(pool);
     super({ adapter });
   }
