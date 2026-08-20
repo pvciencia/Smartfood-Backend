@@ -6,14 +6,28 @@ import { Pool } from 'pg';
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    const connectionString = process.env.DATABASE_URL;
-    const isLocal = !connectionString || connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
-    const pool = new Pool({
-      connectionString,
-      ssl: isLocal ? false : { rejectUnauthorized: false },
-    });
-    const adapter = new PrismaPg(pool);
-    super({ adapter });
+    const connectionString = process.env.DATABASE_URL || '';
+    const isAccelerate =
+      connectionString.startsWith('prisma://') ||
+      connectionString.startsWith('prisma+postgres://');
+
+    if (isAccelerate) {
+      super({
+        accelerateUrl: connectionString,
+      } as any);
+    } else {
+      const isLocal =
+        !connectionString ||
+        connectionString.includes('localhost') ||
+        connectionString.includes('127.0.0.1');
+
+      const pool = new Pool({
+        connectionString,
+        ssl: isLocal ? false : { rejectUnauthorized: false },
+      });
+      const adapter = new PrismaPg(pool);
+      super({ adapter });
+    }
   }
 
   async onModuleInit() {
@@ -24,5 +38,3 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     await this.$disconnect();
   }
 }
-
-
