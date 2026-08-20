@@ -11,6 +11,7 @@ import { MenuModule } from './menu/menu.module';
 import { BoxModule } from './box/box.module';
 import { StoreModule } from './store/store.module';
 import { UsersModule } from './users/users.module';
+import { PrinterModule } from './printer/printer.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { UsersModule } from './users/users.module';
     MenuModule,
     BoxModule,
     StoreModule,
+    PrinterModule,
   ],
   controllers: [AppController],
   providers: [AppService],
