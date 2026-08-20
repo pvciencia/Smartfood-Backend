@@ -42,6 +42,21 @@ async function bootstrap() {
 }
 
 export default async function handler(req: Request, res: Response) {
-  await bootstrap();
-  server(req, res);
+  if (req.url === '/favicon.ico' || req.url === '/api/favicon.ico') {
+    return res.status(204).end();
+  }
+
+  try {
+    await bootstrap();
+    server(req, res);
+  } catch (error: any) {
+    console.error('[Vercel Serverless Error]:', error);
+    return res.status(500).json({
+      statusCode: 500,
+      error: 'FUNCTION_INVOCATION_FAILED',
+      message: error?.message || 'Error al iniciar el servidor en Vercel',
+      stack: process.env.NODE_ENV === 'production' ? undefined : error?.stack,
+    });
+  }
 }
+
