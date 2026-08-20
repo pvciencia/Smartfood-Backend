@@ -16,11 +16,23 @@ import { CreateProductCategoryDto } from './dto/create-product-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ToggleSpecialDto } from './dto/toggle-special.dto';
+import { CreateComboDto } from './dto/create-combo.dto';
 
 @Controller('products')
 @UseGuards(JwtAuthGuard)
 export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
+
+  // Combos
+  @Get('combos/next-name')
+  getNextComboName() {
+    return this.productsService.getNextComboName();
+  }
+
+  @Post('combos')
+  createCombo(@Body() dto: CreateComboDto) {
+    return this.productsService.createCombo(dto);
+  }
 
   // Categories
   @Get('categories')

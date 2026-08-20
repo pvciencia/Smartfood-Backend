@@ -1,5 +1,5 @@
 import { IsBoolean, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from 'class-validator';
-import { DailyShift } from '@prisma/client';
+import { DailyShift, DishType } from '@prisma/client';
 
 export class CreateProductDto {
   @IsNotEmpty({ message: 'El nombre del producto es obligatorio' })
@@ -22,6 +22,10 @@ export class CreateProductDto {
   dailyShift?: DailyShift;
 
   @IsOptional()
+  @IsEnum(DishType)
+  dishType?: DishType;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   stock?: number;
@@ -34,3 +38,4 @@ export class CreateProductDto {
   @IsBoolean()
   isHidden?: boolean;
 }
+

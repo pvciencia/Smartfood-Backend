@@ -23,6 +23,11 @@ enum DailyShift {
   BOTH
 }
 
+enum DishType {
+  ENTRADA
+  FONDO
+}
+
 enum OrderStatus {
   OPEN
   CLOSED
@@ -39,6 +44,13 @@ enum MovementType {
   IN
   OUT
   ADJUSTMENT
+}
+
+model StoreSetting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
 }
 
 model User {
@@ -104,16 +116,32 @@ model Product {
   category       ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   isDailySpecial Boolean         @default(false)
   dailyShift     DailyShift?
+  dishType       DishType?
   stock          Int?            @default(0)
   isSoldOut      Boolean         @default(false)
   isHidden       Boolean         @default(false)
   isAvailable    Boolean         @default(true)
+  isCombo        Boolean         @default(false)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
   orderLines     OrderLine[]
+  comboItems     ComboItem[]     @relation("ComboParent")
+  parentCombos   ComboItem[]     @relation("ComboProduct")
 
   @@index([categoryId])
+}
+
+model ComboItem {
+  id        Int     @id @default(autoincrement())
+  comboId   Int
+  combo     Product @relation("ComboParent", fields: [comboId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product @relation("ComboProduct", fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int     @default(1)
+
+  @@index([comboId])
+  @@index([productId])
 }
 
 model Order {
