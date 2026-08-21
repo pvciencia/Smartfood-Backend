@@ -46,8 +46,12 @@ export class ProductsController {
   }
 
   @Delete('categories/:id')
-  deleteCategory(@Param('id', ParseIntPipe) id: number) {
-    return this.productsService.deleteCategory(id);
+  deleteCategory(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('force') force?: string,
+  ) {
+    const isForce = force === 'true' || force === '1';
+    return this.productsService.deleteCategory(id, isForce);
   }
 
   @Patch('categories/:id')
