@@ -67,92 +67,155 @@ export class ProductsService {
     if (!category) {
       throw new NotFoundException('Categoría no encontrada');
     }
+
+    if (dto.name && dto.name.trim() !== category.name) {
+      const existing = await this.prisma.productCategory.findUnique({
+        where: { name: dto.name.trim() },
+      });
+      if (existing && existing.id !== id) {
+        throw new BadRequestException(`Ya existe una categoría llamada '${dto.name.trim()}'`);
+      }
+    }
+
     return this.prisma.productCategory.update({
       where: { id },
       data: {
-        ...(dto.name && { name: dto.name }),
+        ...(dto.name && { name: dto.name.trim() }),
         ...(dto.isDishCategory !== undefined && { isDishCategory: dto.isDishCategory }),
         ...(dto.isBodega !== undefined && { isBodega: dto.isBodega }),
       },
     });
   }
 
-  async deleteCategory(id: number, force = false) {
+  async deleteCategory(
+    id: number,
+    force = false,
+    reassignToCategoryId?: number,
+  ) {
     const category = await this.prisma.productCategory.findUnique({
       where: { id },
       include: {
-        products: {
-          include: {
-            orderLines: { select: { id: true }, take: 1 },
-            comboItems: true,
-            parentCombos: true,
-          },
-        },
+        products: true,
       },
     });
     if (!category) {
       throw new NotFoundException('Categoría no encontrada');
     }
 
+    // 1. Si se solicita reasignación a otra categoría
+    if (reassignToCategoryId) {
+      if (reassignToCategoryId === id) {
+        throw new BadRequestException(
+          'La categoría de destino debe ser diferente de la categoría a eliminar',
+        );
+      }
+      const targetCategory = await this.prisma.productCategory.findUnique({
+        where: { id: reassignToCategoryId },
+      });
+      if (!targetCategory) {
+        throw new NotFoundException('La categoría de destino no existe');
+      }
+
+      await this.prisma.$transaction(async (tx) => {
+        // Mover todos los productos de esta categoría a la categoría de destino
+        await tx.product.updateMany({
+          where: { categoryId: id },
+          data: { categoryId: reassignToCategoryId },
+        });
+
+        // Eliminar la categoría original ahora vacía
+        await tx.productCategory.delete({
+          where: { id },
+        });
+      });
+
+      return {
+        success: true,
+        message: `Categoría eliminada y productos reasignados a '${targetCategory.name}'`,
+      };
+    }
+
+    // 2. Si no se especificó reasignación:
+    const totalProducts = category.products.length;
     const activeProducts = category.products.filter((p) => p.isAvailable);
 
+    // Solo bloquear si tiene productos ACTIVOS y no se especificó force
     if (activeProducts.length > 0 && !force) {
       throw new BadRequestException(
-        `No se puede eliminar la categoría porque contiene ${activeProducts.length} productos asociados`,
+        `No se puede eliminar la categoría porque contiene ${activeProducts.length} productos activos asociados. Elige reasignar los productos o forzar la eliminación.`,
       );
     }
 
-    if (category.products.length === 0) {
-      return this.prisma.productCategory.delete({ where: { id } });
+    if (totalProducts === 0) {
+      await this.prisma.productCategory.delete({ where: { id } });
+      return { success: true, message: 'Categoría eliminada exitosamente' };
     }
 
+    // 3. Borrado forzado con preservación de integridad histórica
     await this.prisma.$transaction(async (tx) => {
+      // Buscar o preparar categoría de archivo para productos con historial
+      let fallbackCat = await tx.productCategory.findFirst({
+        where: { id: { not: id } },
+      });
+
+      if (!fallbackCat) {
+        fallbackCat = await tx.productCategory.create({
+          data: {
+            name: 'General (Archivados)',
+            isDishCategory: false,
+            isBodega: false,
+          },
+        });
+      }
+
       for (const prod of category.products) {
-        // Eliminar relaciones de combo si existen
+        // Eliminar relaciones de combo donde participe
         await tx.comboItem.deleteMany({
           where: { OR: [{ comboId: prod.id }, { productId: prod.id }] },
         });
 
-        // Si el producto tiene historial en comandas/órdenes
-        if (prod.orderLines && prod.orderLines.length > 0) {
-          let fallbackCat = await tx.productCategory.findFirst({
-            where: { name: 'General', id: { not: id } },
-          });
-          if (!fallbackCat) {
-            fallbackCat = await tx.productCategory.findFirst({
-              where: { id: { not: id } },
-            });
-          }
-          if (!fallbackCat) {
-            fallbackCat = await tx.productCategory.create({
-              data: {
-                name: 'General',
-                isDishCategory: false,
-                isBodega: false,
-              },
-            });
-          }
+        // Verificar si el producto tiene historial en OrderLine
+        const orderLinesCount = await tx.orderLine.count({
+          where: { productId: prod.id },
+        });
 
+        if (orderLinesCount > 0) {
+          // Si tiene historial, lo deshabilitamos y movemos a fallback para proteger FK de comandas
           await tx.product.update({
             where: { id: prod.id },
             data: {
               categoryId: fallbackCat.id,
               isAvailable: false,
+              isSoldOut: true,
             },
           });
         } else {
+          // Si no tiene historial, se elimina limpiamente
           await tx.product.delete({
             where: { id: prod.id },
           });
         }
       }
 
+      // Por seguridad, si queda algún producto residual apuntando a este categoryId, reasignarlo
+      await tx.product.updateMany({
+        where: { categoryId: id },
+        data: {
+          categoryId: fallbackCat.id,
+          isAvailable: false,
+        },
+      });
+
+      // Finalmente eliminar la categoría
       await tx.productCategory.delete({
         where: { id },
       });
     });
 
-    return { success: true };
+    return {
+      success: true,
+      message: 'Categoría y productos asociados procesados y eliminados',
+    };
   }
 
   // Products

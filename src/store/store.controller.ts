@@ -35,8 +35,22 @@ export class StoreController {
   }
 
   @Delete('categories/:id')
-  deleteCategory(@Param('id', ParseIntPipe) id: number) {
-    return this.storeService.deleteCategory(id);
+  deleteCategory(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('force') force?: string,
+    @Query('reassignToCategoryId') reassignToCategoryId?: string,
+  ) {
+    const isForce = force === 'true' || force === '1';
+    const reassignId = reassignToCategoryId ? parseInt(reassignToCategoryId, 10) : undefined;
+    return this.storeService.deleteCategory(id, isForce, isNaN(reassignId as number) ? undefined : reassignId);
+  }
+
+  @Patch('categories/:id')
+  updateCategory(
+    @Param('id', ParseIntPipe) id: number,
+    @Body('name') name: string,
+  ) {
+    return this.storeService.updateCategory(id, name);
   }
 
   // Supplies
