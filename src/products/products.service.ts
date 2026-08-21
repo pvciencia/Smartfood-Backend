@@ -32,28 +32,7 @@ export class ProductsService {
 
   @Cron('0 0 * * *', { timeZone: 'America/Lima' })
   async handleMidnightCleanup() {
-    await this.cleanExpiredDailySpecials();
-  }
-
-  async cleanExpiredDailySpecials() {
-    try {
-      const specials = await this.prisma.product.findMany({
-        where: { isDailySpecial: true },
-        select: { id: true },
-      });
-      for (const p of specials) {
-        try {
-          await this.prisma.product.delete({ where: { id: p.id } });
-        } catch {
-          await this.prisma.product.update({
-            where: { id: p.id },
-            data: { isDailySpecial: false, isAvailable: false },
-          });
-        }
-      }
-    } catch (e) {
-      console.error('Error limpiando platos del día:', e);
-    }
+    // Los productos permanecen registrados en el catálogo de productos.
   }
 
   // Categories
@@ -98,47 +77,86 @@ export class ProductsService {
     });
   }
 
-  async deleteCategory(id: number) {
+  async deleteCategory(id: number, force = false) {
     const category = await this.prisma.productCategory.findUnique({
       where: { id },
-      include: { _count: { select: { products: true } } },
+      include: {
+        products: {
+          include: {
+            orderLines: { select: { id: true }, take: 1 },
+            comboItems: true,
+            parentCombos: true,
+          },
+        },
+      },
     });
     if (!category) {
       throw new NotFoundException('Categoría no encontrada');
     }
-    if (category._count.products > 0) {
+
+    const activeProducts = category.products.filter((p) => p.isAvailable);
+
+    if (activeProducts.length > 0 && !force) {
       throw new BadRequestException(
-        `No se puede eliminar la categoría porque contiene ${category._count.products} productos asociados`,
+        `No se puede eliminar la categoría porque contiene ${activeProducts.length} productos asociados`,
       );
     }
-    return this.prisma.productCategory.delete({ where: { id } });
+
+    if (category.products.length === 0) {
+      return this.prisma.productCategory.delete({ where: { id } });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const prod of category.products) {
+        // Eliminar relaciones de combo si existen
+        await tx.comboItem.deleteMany({
+          where: { OR: [{ comboId: prod.id }, { productId: prod.id }] },
+        });
+
+        // Si el producto tiene historial en comandas/órdenes
+        if (prod.orderLines && prod.orderLines.length > 0) {
+          let fallbackCat = await tx.productCategory.findFirst({
+            where: { name: 'General', id: { not: id } },
+          });
+          if (!fallbackCat) {
+            fallbackCat = await tx.productCategory.findFirst({
+              where: { id: { not: id } },
+            });
+          }
+          if (!fallbackCat) {
+            fallbackCat = await tx.productCategory.create({
+              data: {
+                name: 'General',
+                isDishCategory: false,
+                isBodega: false,
+              },
+            });
+          }
+
+          await tx.product.update({
+            where: { id: prod.id },
+            data: {
+              categoryId: fallbackCat.id,
+              isAvailable: false,
+            },
+          });
+        } else {
+          await tx.product.delete({
+            where: { id: prod.id },
+          });
+        }
+      }
+
+      await tx.productCategory.delete({
+        where: { id },
+      });
+    });
+
+    return { success: true };
   }
 
   // Products
   async getProducts(categoryId?: number, search?: string) {
-    // Proactive cleanup of any outdated daily specials from previous days
-    const todayStart = this.getPeruTodayStart();
-    const expiredSpecials = await this.prisma.product.findMany({
-      where: {
-        isDailySpecial: true,
-        createdAt: { lt: todayStart },
-      },
-      select: { id: true },
-    });
-
-    if (expiredSpecials.length > 0) {
-      for (const p of expiredSpecials) {
-        try {
-          await this.prisma.product.delete({ where: { id: p.id } });
-        } catch {
-          await this.prisma.product.update({
-            where: { id: p.id },
-            data: { isDailySpecial: false, isAvailable: false },
-          });
-        }
-      }
-    }
-
     const where: any = { isAvailable: true };
     if (categoryId) where.categoryId = categoryId;
     if (search) {
@@ -421,6 +439,13 @@ export class ProductsService {
     if (!product) {
       throw new NotFoundException('Producto no encontrado');
     }
+
+    // Eliminar el producto de cualquier combo donde participe (o si es el propio combo)
+    await this.prisma.comboItem.deleteMany({
+      where: {
+        OR: [{ productId: id }, { comboId: id }],
+      },
+    });
 
     try {
       return await this.prisma.product.delete({ where: { id } });

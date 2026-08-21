@@ -53,7 +53,7 @@ export class MenuPdfService {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
         size: 'A4',
-        margin: 36,
+        margins: { top: 0, bottom: 0, left: 0, right: 0 },
         autoFirstPage: true,
         bufferPages: true,
       });
@@ -157,73 +157,54 @@ export class MenuPdfService {
       y += 18;
       doc.restore();
 
-      // 1. SECTION: MENÚ DEL DÍA (Entradas y Platos de Fondo con Precio General)
-      const menuPrice = data.dailyMenuPrice || 15.0;
-      const entries = data.entries || data.dailySpecials?.filter((p) => p.dishType === 'ENTRADA') || [];
-      const mainDishes = data.mainDishes || data.dailySpecials?.filter((p) => p.dishType === 'FONDO' || (!p.dishType && p.isDailySpecial)) || [];
-      const hasMenuSpecials = entries.length > 0 || mainDishes.length > 0 || (data.dailySpecials && data.dailySpecials.length > 0);
+      // Helper to render a category section
+      const renderCategorySection = (cat: { category: string; items: ProductItem[] }) => {
+        if (!cat.items || cat.items.length === 0) return;
 
-      if (hasMenuSpecials) {
-        ensureSpace(70);
+        ensureSpace(50);
 
-        // Calculate Peru hour for shift label
-        const peruHour = (new Date().getUTCHours() - 5 + 24) % 24;
-        const shiftName = peruHour < 17 ? 'ALMUERZO' : 'CENA';
-
-        // Section Title: MENÚ (ALMUERZO / CENA) — S/ {price}
+        // Category Header Bar
         doc.save();
-        doc.roundedRect(margin, y, contentWidth, 24, 6)
-          .fillOpacity(0.25)
-          .fill('#d97706');
-        doc.fillOpacity(1)
-          .fillColor('#fbbf24')
-          .fontSize(11)
-          .font('Helvetica-Bold')
-          .text(`MENÚ (${shiftName})  —  S/ ${menuPrice.toFixed(2)}`, margin + 10, y + 6, { width: contentWidth - 20 });
-        y += 30;
-        doc.restore();
-
-        const colWidth = (contentWidth - 14) / 2;
-        const leftColX = margin;
-        const rightColX = margin + colWidth + 14;
-
-        // Subheaders for Entradas & Platos de Fondo
-        ensureSpace(24);
-        doc.save();
-        doc.fontSize(9)
+        doc.fontSize(10)
           .font('Helvetica-Bold')
           .fillColor('#f59e0b')
-          .text('ENTRADAS', leftColX, y)
-          .text('PLATOS DE FONDO', rightColX, y);
-        y += 16;
+          .text(cat.category.toUpperCase(), margin, y);
+
+        // Category underline
+        const textW = doc.widthOfString(cat.category.toUpperCase());
+        doc.lineWidth(0.8)
+          .strokeColor('#71717a')
+          .moveTo(margin + textW + 10, y + 6)
+          .lineTo(pageWidth - margin, y + 6)
+          .stroke();
+        y += 18;
         doc.restore();
 
-        const maxRows = Math.max(entries.length, mainDishes.length);
-        for (let i = 0; i < maxRows; i++) {
-          ensureSpace(26);
+        // Render Category Items in 2 Columns
+        const colWidth = (contentWidth - 14) / 2;
+        for (let i = 0; i < cat.items.length; i += 2) {
+          ensureSpace(24);
 
-          const entryItem = entries[i];
-          const mainItem = mainDishes[i];
+          const item1 = cat.items[i];
+          const item2 = cat.items[i + 1];
 
-          if (entryItem) {
-            this.renderDailyMenuItem(doc, entryItem, leftColX, y, colWidth);
-          }
-          if (mainItem) {
-            this.renderDailyMenuItem(doc, mainItem, rightColX, y, colWidth);
+          this.renderProductRow(doc, item1, margin, y, colWidth);
+          if (item2) {
+            this.renderProductRow(doc, item2, margin + colWidth + 14, y, colWidth);
           }
 
           y += 22;
         }
 
-        y += 14;
-      }
+        y += 10;
+      };
 
-      // 2. SECTION: COMBOS (En segundo lugar con fondo dorado especial y 2 columnas)
+      // 1. SECTION: COMBOS
       const combos = data.combos || [];
       if (combos.length > 0) {
         ensureSpace(70);
 
-        // Section Title: COMBOS (Fondo dorado especial idéntico a Menú)
+        // Section Title: COMBOS (Fondo dorado especial)
         doc.save();
         doc.roundedRect(margin, y, contentWidth, 24, 6)
           .fillOpacity(0.25)
@@ -287,48 +268,92 @@ export class MenuPdfService {
         y += 14;
       }
 
-      // 3. SECTION: CATEGORÍAS DE LA CARTA PERMANENTE (Vienen después de Menú y Combos)
-      if (data.categorizedMenu && data.categorizedMenu.length > 0) {
-        for (const cat of data.categorizedMenu) {
-          if (!cat.items || cat.items.length === 0) continue;
+      // 2. SECTION: CHICHARRONES (Categoría con rango 2)
+      const chicharronesCategories = (data.categorizedMenu || []).filter((c) =>
+        (c.category || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim()
+          .includes('chicharron')
+      );
+      for (const cat of chicharronesCategories) {
+        renderCategorySection(cat);
+      }
 
-          ensureSpace(50);
+      // 3. SECTION: MENÚ DEL DÍA (Entradas y Platos de Fondo con Precio General)
+      const menuPrice = data.dailyMenuPrice || 15.0;
+      const entries = data.entries || data.dailySpecials?.filter((p) => p.dishType === 'ENTRADA') || [];
+      const mainDishes = data.mainDishes || data.dailySpecials?.filter((p) => p.dishType === 'FONDO' || (!p.dishType && p.isDailySpecial)) || [];
+      const hasMenuSpecials = entries.length > 0 || mainDishes.length > 0 || (data.dailySpecials && data.dailySpecials.length > 0);
 
-          // Category Header Bar
-          doc.save();
-          doc.fontSize(10)
-            .font('Helvetica-Bold')
-            .fillColor('#f59e0b')
-            .text(cat.category.toUpperCase(), margin, y);
+      if (hasMenuSpecials) {
+        ensureSpace(70);
 
-          // Category underline
-          const textW = doc.widthOfString(cat.category.toUpperCase());
-          doc.lineWidth(0.8)
-            .strokeColor('#71717a')
-            .moveTo(margin + textW + 10, y + 6)
-            .lineTo(pageWidth - margin, y + 6)
-            .stroke();
-          y += 18;
-          doc.restore();
+        // Calculate Peru hour for shift label
+        const peruHour = (new Date().getUTCHours() - 5 + 24) % 24;
+        const shiftName = peruHour < 17 ? 'ALMUERZO' : 'CENA';
 
-          // Render Category Items in 2 Columns
-          const colWidth = (contentWidth - 14) / 2;
-          for (let i = 0; i < cat.items.length; i += 2) {
-            ensureSpace(24);
+        // Section Title: MENÚ – ALMUERZO: S/ {price} or MENÚ – CENA: S/ {price}
+        doc.save();
+        doc.roundedRect(margin, y, contentWidth, 24, 6)
+          .fillOpacity(0.25)
+          .fill('#d97706');
+        doc.fillOpacity(1)
+          .fillColor('#fbbf24')
+          .fontSize(11)
+          .font('Helvetica-Bold')
+          .text(`MENÚ – ${shiftName}: S/ ${menuPrice.toFixed(2)}`, margin + 10, y + 6, { width: contentWidth - 20 });
+        y += 30;
+        doc.restore();
 
-            const item1 = cat.items[i];
-            const item2 = cat.items[i + 1];
+        const colWidth = (contentWidth - 14) / 2;
+        const leftColX = margin;
+        const rightColX = margin + colWidth + 14;
 
-            this.renderProductRow(doc, item1, margin, y, colWidth);
-            if (item2) {
-              this.renderProductRow(doc, item2, margin + colWidth + 14, y, colWidth);
-            }
+        // Subheaders for Entradas & Platos del Día
+        ensureSpace(24);
+        doc.save();
+        doc.fontSize(9)
+          .font('Helvetica-Bold')
+          .fillColor('#f59e0b')
+          .text('ENTRADAS', leftColX, y)
+          .text('PLATOS DEL DÍA', rightColX, y);
+        y += 16;
+        doc.restore();
 
-            y += 22;
+        const maxRows = Math.max(entries.length, mainDishes.length);
+        for (let i = 0; i < maxRows; i++) {
+          ensureSpace(26);
+
+          const entryItem = entries[i];
+          const mainItem = mainDishes[i];
+
+          if (entryItem) {
+            this.renderDailyMenuItem(doc, entryItem, leftColX, y, colWidth);
+          }
+          if (mainItem) {
+            this.renderDailyMenuItem(doc, mainItem, rightColX, y, colWidth);
           }
 
-          y += 10;
+          y += 22;
         }
+
+        y += 14;
+      }
+
+      // 4+. SECTION: CATEGORÍAS RESTANTES (Jugos, Bebidas, Desayuno, Sandwich, Complementos, etc.)
+      const otherCategories = (data.categorizedMenu || []).filter(
+        (c) =>
+          !(c.category || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim()
+            .includes('chicharron')
+      );
+      for (const cat of otherCategories) {
+        renderCategorySection(cat);
       }
 
       // Add Footer on all buffered pages
@@ -351,13 +376,14 @@ export class MenuPdfService {
           .text('Precios en Nuevos Soles (S/). Impuestos incluidos.', margin, footerY, {
             width: contentWidth,
             align: 'left',
+            lineBreak: false,
           });
 
         doc.text(
           `Página ${i + 1} de ${range.count}`,
           margin,
           footerY,
-          { width: contentWidth, align: 'right' },
+          { width: contentWidth, align: 'right', lineBreak: false },
         );
         doc.restore();
       }
