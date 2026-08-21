@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+﻿import { Injectable, Logger } from '@nestjs/common';
 import * as net from 'net';
 import { PrismaService } from '../prisma/prisma.service';
 import { EscPosBuilder } from './escpos.builder';
@@ -71,24 +71,17 @@ export class PrinterService {
       }),
     ]);
 
-    return {
-      success: true,
-      message: 'Configuración de impresora actualizada correctamente',
-      config: { ip: ip.trim(), port, paperWidth },
-    };
+    this.logger.log(`Printer configuration updated to ${ip}:${port} (${paperWidth}mm)`);
+    return { success: true, message: 'Configuracion de impresora guardada con exito' };
   }
 
   /**
-   * Sends raw binary buffer over TCP socket to network thermal printer
+   * Sends raw ESC/POS byte buffer to the physical thermal printer via TCP Socket
    */
-  async sendRaw(
-    buffer: Buffer,
-    overrideIp?: string,
-    overridePort?: number,
-  ): Promise<{ success: boolean; message: string }> {
+  private async sendRaw(buffer: Buffer, customIp?: string, customPort?: number): Promise<{ success: boolean; message: string }> {
     const config = await this.getConfig();
-    const host = overrideIp || config.ip;
-    const port = overridePort || config.port;
+    const host = customIp || config.ip;
+    const port = customPort || config.port;
 
     return new Promise((resolve) => {
       const socket = new net.Socket();
@@ -111,9 +104,8 @@ export class PrinterService {
             this.logger.error(`Error enviando datos a la impresora: ${err.message}`);
             finish(false, `Error enviando datos a la impresora: ${err.message}`);
           } else {
-            // Small delay to ensure data is flushed over socket
             setTimeout(() => {
-              finish(true, `Impresión enviada correctamente a ${host}:${port}`);
+              finish(true, `Impresion enviada correctamente a ${host}:${port}`);
             }, 250);
           }
         });
@@ -123,7 +115,7 @@ export class PrinterService {
         this.logger.error(`Timeout (4s) conectando a la impresora en ${host}:${port}`);
         finish(
           false,
-          `No se pudo conectar a la impresora en ${host}:${port} (Tiempo de espera agotado). Verifica que la impresora esté encendida y conectada a la red.`,
+          `No se pudo conectar a la impresora en ${host}:${port} (Tiempo de espera agotado). Verifica que la impresora este encendida y conectada a la red.`,
         );
       });
 
@@ -131,9 +123,9 @@ export class PrinterService {
         this.logger.error(`Error de socket en ${host}:${port}: ${err.message} (${err.code})`);
         let detail = err.message;
         if (err.code === 'ECONNREFUSED') {
-          detail = `Conexión rechazada en ${host}:${port}. Verifica la IP y que el puerto 9100 esté habilitado en la impresora.`;
+          detail = `Conexion rechazada en ${host}:${port}. Verifica la IP y que el puerto 9100 este habilitado en la impresora.`;
         } else if (err.code === 'EHOSTUNREACH' || err.code === 'ENETUNREACH') {
-          detail = `La IP ${host} no es alcanzable desde este servidor. Verifica la conexión Ethernet/Wi-Fi del router.`;
+          detail = `La IP ${host} no es alcanzable desde este servidor. Verifica la conexion Ethernet/Wi-Fi del router.`;
         }
         finish(false, detail);
       });
@@ -158,17 +150,11 @@ export class PrinterService {
       .align('center')
       .size(2, 2)
       .bold(true)
-      .textLn('LA CHICHARRONERIA')
+      .textLn('FOODCORE POS')
       .size(1, 1)
       .bold(false)
-      .textLn('SISTEMA FOODCORE POS')
-      .doubleSeparator()
-      .bold(true)
-      .size(1, 2)
       .textLn('PRUEBA DE CONEXION EXITOSA')
-      .size(1, 1)
-      .bold(false)
-      .separator()
+      .doubleSeparator()
       .align('left')
       .row2Col('Impresora IP:', host)
       .row2Col('Puerto TCP:', port.toString())
@@ -187,7 +173,7 @@ export class PrinterService {
   }
 
   /**
-   * Prints Kitchen Order Comanda (Comanda de Cocina)
+   * Prints Kitchen Order Comanda (Diseño Corto, Directo y Letra Grande para Cocina)
    */
   async printComanda(dto: PrintComandaDto) {
     const config = await this.getConfig();
@@ -195,64 +181,47 @@ export class PrinterService {
 
     const comandaNum = dto.comandaNum || 1000 + dto.roundNumber;
     const sentDate = dto.sentAt ? new Date(dto.sentAt) : new Date();
-    const dateStr = sentDate.toLocaleDateString('es-PE');
-    const timeStr = sentDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+    const timeStr = sentDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true });
 
     builder
       .init()
       .align('center')
       .bold(true)
-      .size(1, 2)
-      .textLn('LA CHICHARRONERIA')
-      .size(1, 1)
-      .bold(false)
-      .textLn(`Comanda de Cocina · Ronda ${dto.roundNumber}`)
-      .doubleSeparator()
-      .align('center')
-      .bold(true)
+      .textLn('*** COMANDA DE COCINA ***')
       .size(2, 2)
-      .textLn(`# ${comandaNum}`)
+      .textLn(`MESA: ${dto.tableLabel}`)
       .size(1, 1)
       .bold(false)
-      .separator()
-      .align('left')
-      .row2Col('Mesa:', dto.tableLabel, true)
-      .row2Col('Mozo:', dto.waiter)
-      .row2Col('Hora:', timeStr)
-      .row2Col('Fecha:', dateStr)
-      .doubleSeparator()
-      .align('center')
-      .bold(true)
-      .textLn('DETALLE DEL PEDIDO')
-      .separator();
+      .textLn(`Ronda: #${dto.roundNumber || 1}  |  Comanda: #${comandaNum}`)
+      .row2Col(`Mozo: ${dto.waiter || 'Mozo'}`, `Hora: ${timeStr}`)
+      .doubleSeparator();
 
-    // Dish items
+    // Dish items con espacio "2 X  Plato" en tamaño grande (size 1, 2)
     for (const item of dto.lines) {
+      const qty = String(item.qty || 1).trim();
+      const name = String(item.name || '').trim();
+
       builder.align('left');
       builder.bold(true);
-      builder.textLn(`${item.qty}x ${item.name.toUpperCase()}`);
+      builder.size(1, 2);
+      builder.textLn(`${qty} X  ${name}`);
+      builder.size(1, 1);
       builder.bold(false);
 
       if (item.dishEntry || item.dishMain) {
-        if (item.dishEntry) builder.textLn(`   - Entrada: ${item.dishEntry}`);
-        if (item.dishMain) builder.textLn(`   - Fondo: ${item.dishMain}`);
+        if (item.dishEntry) builder.textLn(`   • Entrada: ${item.dishEntry}`);
+        if (item.dishMain) builder.textLn(`   • Fondo:   ${item.dishMain}`);
       }
 
       if (item.notes) {
-        builder.textLn(`   -> ${item.notes}`);
+        builder.textLn(`   (Nota: ${item.notes})`);
       }
-      builder.textLn();
     }
 
-    const totalPlatos = dto.lines.reduce((acc, l) => acc + l.qty, 0);
-
     builder
-      .doubleSeparator()
-      .row2Col('Total platos:', `${totalPlatos}`, true)
-      .doubleSeparator()
+      .separator()
       .align('center')
-      .bold(true)
-      .textLn('*** USO INTERNO - COCINA ***')
+      .textLn('FoodCore POS - Cocina')
       .feed(2)
       .cut();
 
@@ -293,18 +262,18 @@ export class PrinterService {
       .separator();
 
     // Table Header
-    builder.row3Col('CANT', 'DESCRIPCION', 'TOTAL');
+    builder.bold(true).row3Col('CANT', 'DESCRIPCION', 'TOTAL').bold(false);
     builder.separator();
 
-    // Lines
+    // Lines con formato "2 X"
     for (const line of dto.lines) {
       builder.row3Col(
-        `${line.quantity}x`,
+        `${line.quantity} X`,
         line.productName,
         `S/ ${line.subtotal.toFixed(2)}`,
       );
       if (line.notes) {
-        builder.textLn(`   -> ${line.notes}`);
+        builder.textLn(`   (${line.notes})`);
       }
     }
 
@@ -315,35 +284,38 @@ export class PrinterService {
       .bold(true)
       .row2Col('TOTAL PAGADO:', `S/ ${dto.totalAmount.toFixed(2)}`, true)
       .size(1, 1)
-      .bold(false)
-      .separator()
-      .row2Col('Metodo de Pago:', methodStr, true);
+      .bold(false);
 
-    if (dto.payment?.receivedAmount) {
-      builder.row2Col('Recibido:', `S/ ${dto.payment.receivedAmount.toFixed(2)}`);
-    }
+    if (dto.payment) {
+      builder.separator();
+      builder.row2Col('Metodo de Pago:', methodStr, true);
 
-    if (dto.payment?.changeAmount !== undefined && dto.payment?.changeAmount >= 0) {
-      builder.row2Col('Vuelto:', `S/ ${dto.payment.changeAmount.toFixed(2)}`, true);
-    }
+      if (dto.payment.receivedAmount) {
+        builder.row2Col('Recibido:', `S/ ${Number(dto.payment.receivedAmount).toFixed(2)}`);
+        builder.row2Col('Vuelto:', `S/ ${Number(dto.payment.changeAmount || 0).toFixed(2)}`, true);
+      }
 
-    if (dto.payment?.reference) {
-      builder.row2Col('Nro. Operacion:', dto.payment.reference);
-    }
+      if (dto.payment.reference) {
+        builder.row2Col('Ref / Op:', dto.payment.reference);
+      }
 
-    if (dto.payment?.securityCode) {
-      builder.row2Col('Cod. Seguridad:', dto.payment.securityCode);
+      if (dto.payment.securityCode) {
+        builder.row2Col('Cod. Seguridad:', dto.payment.securityCode);
+      }
     }
 
     builder
       .doubleSeparator()
       .align('center')
       .bold(true)
-      .textLn('¡GRACIAS POR SU PREFERENCIA!')
+      .textLn('!GRACIAS POR SU PREFERENCIA!')
+      .bold(false)
+      .size(1, 1)
+      .textLn('Created by CodeLabs')
+      .textLn('https://codelabs-solutions.com')
       .feed(2)
       .cut();
 
-    // If payment method is cash, trigger opening the cash drawer
     if (methodStr === 'EFECTIVO' || methodStr === 'CASH') {
       builder.openCashDrawer();
     }
