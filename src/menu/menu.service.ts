@@ -75,6 +75,12 @@ export class MenuService {
     return n.includes('desayuno');
   }
 
+  isComboProduct(p: { isCombo?: boolean; category?: string }): boolean {
+    if (p.isCombo) return true;
+    const n = this.normalizeCatName(p.category || '');
+    return n.includes('combo');
+  }
+
   isStarControlledCategory(name: string): boolean {
     return (
       this.isEntradaCategory(name) ||
@@ -106,16 +112,19 @@ export class MenuService {
       dishType: p.dishType,
       isSoldOut: p.isSoldOut,
       isHidden: p.isHidden,
+      isCombo: p.isCombo,
     }));
 
     const entries = formatted.filter(
       (p) =>
+        !this.isComboProduct(p) &&
         p.isDailySpecial &&
         (this.isEntradaCategory(p.category) || p.dishType === 'ENTRADA'),
     );
 
     const mainDishes = formatted.filter(
       (p) =>
+        !this.isComboProduct(p) &&
         p.isDailySpecial &&
         (this.isPlatoDelDiaCategory(p.category) ||
           p.dishType === 'FONDO' ||
@@ -249,12 +258,14 @@ export class MenuService {
     // Entradas and Platos del día with star go into Menu block
     const entries = formatted.filter(
       (p) =>
+        !this.isComboProduct(p) &&
         p.isDailySpecial &&
         (this.isEntradaCategory(p.category) || p.dishType === 'ENTRADA'),
     );
 
     const mainDishes = formatted.filter(
       (p) =>
+        !this.isComboProduct(p) &&
         p.isDailySpecial &&
         (this.isPlatoDelDiaCategory(p.category) ||
           p.dishType === 'FONDO' ||
@@ -262,14 +273,14 @@ export class MenuService {
     );
 
     const dailySpecials = [...entries, ...mainDishes];
-    const combos = formatted.filter((p) => p.isCombo);
+    const combos = formatted.filter((p) => this.isComboProduct(p));
 
     // Products that belong to regular categories (including Desayunos with star, excluding Entradas & Platos del Día which are in Menú)
     const permanentProducts = formatted.filter(
       (p) =>
         !this.isEntradaCategory(p.category) &&
         !this.isPlatoDelDiaCategory(p.category) &&
-        !p.isCombo &&
+        !this.isComboProduct(p) &&
         !p.isBodega,
     );
 

@@ -36,7 +36,31 @@ export class StoreService {
     });
   }
 
-  async deleteCategory(id: number) {
+  async updateCategory(id: number, name: string) {
+    const category = await this.prisma.supplyCategory.findUnique({ where: { id } });
+    if (!category) {
+      throw new NotFoundException('Categoría no encontrada');
+    }
+    const trimmed = name.trim();
+    if (trimmed !== category.name) {
+      const existing = await this.prisma.supplyCategory.findUnique({
+        where: { name: trimmed },
+      });
+      if (existing && existing.id !== id) {
+        throw new BadRequestException(`La categoría '${trimmed}' ya existe`);
+      }
+    }
+    return this.prisma.supplyCategory.update({
+      where: { id },
+      data: { name: trimmed },
+    });
+  }
+
+  async deleteCategory(
+    id: number,
+    force = false,
+    reassignToCategoryId?: number,
+  ) {
     const category = await this.prisma.supplyCategory.findUnique({
       where: { id },
       include: { _count: { select: { supplies: true } } },
@@ -44,12 +68,70 @@ export class StoreService {
     if (!category) {
       throw new NotFoundException('Categoría no encontrada');
     }
-    if (category._count.supplies > 0) {
+
+    // 1. Reasignación
+    if (reassignToCategoryId) {
+      if (reassignToCategoryId === id) {
+        throw new BadRequestException('La categoría de destino debe ser diferente');
+      }
+      const targetCategory = await this.prisma.supplyCategory.findUnique({
+        where: { id: reassignToCategoryId },
+      });
+      if (!targetCategory) {
+        throw new NotFoundException('La categoría de destino no existe');
+      }
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.supply.updateMany({
+          where: { categoryId: id },
+          data: { categoryId: reassignToCategoryId },
+        });
+        await tx.supplyCategory.delete({ where: { id } });
+      });
+
+      return {
+        success: true,
+        message: `Categoría eliminada y sus insumos reasignados a '${targetCategory.name}'`,
+      };
+    }
+
+    // 2. Sin reasignación
+    const suppliesCount = category._count.supplies;
+    if (suppliesCount > 0 && !force) {
       throw new BadRequestException(
-        `No se puede eliminar la categoría porque contiene ${category._count.supplies} insumos asociados`,
+        `No se puede eliminar la categoría porque contiene ${suppliesCount} insumos asociados. Reasigna los insumos o confirma la eliminación forzada.`,
       );
     }
-    return this.prisma.supplyCategory.delete({ where: { id } });
+
+    if (suppliesCount === 0) {
+      await this.prisma.supplyCategory.delete({ where: { id } });
+      return { success: true, message: 'Categoría eliminada exitosamente' };
+    }
+
+    // 3. Forzar borrado eliminando insumos y movimientos en cascada
+    await this.prisma.$transaction(async (tx) => {
+      const supplies = await tx.supply.findMany({
+        where: { categoryId: id },
+        select: { id: true },
+      });
+      const supplyIds = supplies.map((s) => s.id);
+
+      if (supplyIds.length > 0) {
+        await tx.supplyMovement.deleteMany({
+          where: { supplyId: { in: supplyIds } },
+        });
+        await tx.supply.deleteMany({
+          where: { categoryId: id },
+        });
+      }
+
+      await tx.supplyCategory.delete({ where: { id } });
+    });
+
+    return {
+      success: true,
+      message: 'Categoría e insumos eliminados exitosamente',
+    };
   }
 
   // Supplies

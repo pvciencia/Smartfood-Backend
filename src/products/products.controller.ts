@@ -49,9 +49,11 @@ export class ProductsController {
   deleteCategory(
     @Param('id', ParseIntPipe) id: number,
     @Query('force') force?: string,
+    @Query('reassignToCategoryId') reassignToCategoryId?: string,
   ) {
     const isForce = force === 'true' || force === '1';
-    return this.productsService.deleteCategory(id, isForce);
+    const reassignId = reassignToCategoryId ? parseInt(reassignToCategoryId, 10) : undefined;
+    return this.productsService.deleteCategory(id, isForce, isNaN(reassignId as number) ? undefined : reassignId);
   }
 
   @Patch('categories/:id')
