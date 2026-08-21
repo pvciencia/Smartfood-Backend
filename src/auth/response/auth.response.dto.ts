@@ -1,3 +1,5 @@
+import { IsNotEmpty, IsString } from 'class-validator';
+
 export class UserPayloadDto {
   id: number;
   email: string;
@@ -13,6 +15,7 @@ export class AuthResponseDto {
 }
 
 export class RefreshTokenRequestDto {
+  @IsString({ message: 'El refreshToken debe ser un texto' })
+  @IsNotEmpty({ message: 'El refreshToken es requerido' })
   refreshToken: string;
 }
-
