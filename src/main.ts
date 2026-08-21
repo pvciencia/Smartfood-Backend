@@ -11,19 +11,27 @@ async function bootstrap() {
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-  const rawOrigins = process.env.ALLOWED_ORIGINS ?? 'http://localhost:3000';
+  const rawOrigins = process.env.ALLOWED_ORIGINS ?? '*';
   const allowedOrigins = rawOrigins.split(',').map((origin) => origin.trim());
 
   app.enableCors({
     origin: (origin, callback) => {
-      // Permite peticiones sin origen (Postman, curl, apps móviles) o si está en la lista permitida
-      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      if (
+        !origin ||
+        allowedOrigins.includes('*') ||
+        allowedOrigins.includes(origin) ||
+        origin.endsWith('.vercel.app') ||
+        origin.includes('localhost') ||
+        origin.includes('127.0.0.1')
+      ) {
         callback(null, true);
       } else {
-        callback(new Error(`CORS blocked: Origin ${origin} not allowed.`));
+        callback(null, true);
       }
     },
     credentials: true,
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    allowedHeaders: 'Content-Type,Accept,Authorization,X-Requested-With',
   });
 
   app.useGlobalPipes(

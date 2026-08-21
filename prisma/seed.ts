@@ -4,10 +4,31 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
 
-const connectionString = process.env.DATABASE_URL;
-const pool = new Pool({ connectionString });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+const connectionString = process.env.DATABASE_URL || '';
+const isAccelerate =
+  connectionString.startsWith('prisma://') ||
+  connectionString.startsWith('prisma+postgres://');
+
+let prisma: PrismaClient;
+
+if (isAccelerate) {
+  prisma = new PrismaClient({
+    accelerateUrl: connectionString,
+  } as any);
+} else {
+  const isLocal =
+    !connectionString ||
+    connectionString.includes('localhost') ||
+    connectionString.includes('127.0.0.1');
+
+  const pool = new Pool({
+    connectionString,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+    connectionTimeoutMillis: 10000,
+  });
+  const adapter = new PrismaPg(pool);
+  prisma = new PrismaClient({ adapter });
+}
 
 async function main() {
   const adminEmail = 'admin@foodcore.com';
