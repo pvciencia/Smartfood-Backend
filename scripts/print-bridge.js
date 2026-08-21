@@ -1,4 +1,4 @@
-/**
+﻿/**
  * FoodCore Local Thermal Print Bridge (Agente de Impresión Local)
  * 
  * Este servidor ligero corre en la PC de Caja (o cualquier PC en el local) y conecta
@@ -63,9 +63,9 @@ function getEscPosBuilder(width = 80) {
       return esc;
     },
     threeCol: (c1, c2, c3) => {
-      const qty = (c1 || '').toString().padEnd(4).slice(0, 4);
-      const price = (c3 || '').toString().padStart(8).slice(0, 8);
-      const descLen = cols - 4 - 8;
+      const qty = (c1 || '').toString().padEnd(5).slice(0, 5);
+      const price = (c3 || '').toString().padStart(9).slice(0, 9);
+      const descLen = cols - 5 - 9;
       const desc = (c2 || '').toString().padEnd(descLen).slice(0, descLen);
       esc.text(qty + desc + price);
       esc.feed(1);
@@ -86,34 +86,39 @@ function getEscPosBuilder(width = 80) {
   return esc.init();
 }
 
-// Build ESC/POS bytes for a Comanda
+// Build ESC/POS bytes for a Comanda (Diseño Corto y Claro con Letra Grande)
 function buildComandaBuffer(data) {
   const esc = getEscPosBuilder(PAPER_WIDTH);
-  const now = new Date(data.sentAt || new Date()).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const sentDate = data.sentAt ? new Date(data.sentAt) : new Date();
+  const timeStr = sentDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true });
 
-  esc.align('center').size(2, 2).bold(true).text('*** COMANDA DE COCINA ***').feed(1);
-  esc.size(1, 1).bold(false).feed(1);
-
-  esc.align('center').size(2, 2).bold(true).text(`MESA: ${data.tableLabel || 'N/A'}`).feed(1);
+  // 1. Encabezado Centrado
+  esc.align('center').size(1, 1).bold(true).text('*** COMANDA DE COCINA ***').feed(1);
+  esc.size(2, 2).bold(true).text(`MESA: ${data.tableLabel || '1'}`).feed(1);
   esc.size(1, 1).bold(false);
   esc.text(`Ronda: #${data.roundNumber || 1}  |  Comanda: #${data.comandaNum || 1001}`).feed(1);
-  esc.twoCol(`Mozo: ${data.waiter || 'Mozo'}`, `Hora: ${now}`);
+  esc.twoCol(`Mozo: ${data.waiter || 'Mozo'}`, `Hora: ${timeStr}`);
   esc.line('=');
 
+  // 2. Platos con espacio "2 X  Plato" en letra grande (size 1, 2)
   esc.align('left');
   for (const item of (data.lines || [])) {
-    esc.bold(true).size(1, 2).text(`${item.qty}x ${item.name}`).feed(1);
+    const qty = String(item.qty || 1).trim();
+    const name = String(item.name || '').trim();
+
+    esc.bold(true).size(1, 2).text(`${qty} X  ${name}`).feed(1);
     esc.bold(false).size(1, 1);
 
     if (item.dishEntry || item.dishMain) {
-      esc.text(`   [M] E: ${item.dishEntry || 'S/E'} | F: ${item.dishMain || 'S/F'}`).feed(1);
+      if (item.dishEntry) esc.text(`   • Entrada: ${item.dishEntry}`).feed(1);
+      if (item.dishMain) esc.text(`   • Fondo:   ${item.dishMain}`).feed(1);
     }
     if (item.notes) {
-      esc.text(`   * NOTA: ${item.notes}`).feed(1);
+      esc.text(`   (Nota: ${item.notes})`).feed(1);
     }
-    esc.feed(1);
   }
 
+  // 3. Pie de comanda
   esc.line('-');
   esc.align('center').text('FoodCore POS - Cocina').feed(1);
   esc.cut();
@@ -121,51 +126,72 @@ function buildComandaBuffer(data) {
   return esc.getBuffer();
 }
 
-// Build ESC/POS bytes for a Sales Receipt / Ticket
+// Build ESC/POS bytes for a Sales Receipt / Ticket (Comprobante de Pago)
 function buildTicketBuffer(data) {
   const esc = getEscPosBuilder(PAPER_WIDTH);
-  const now = new Date(data.closedAt || new Date()).toLocaleString('es-PE');
+  const closedDate = data.closedAt ? new Date(data.closedAt) : new Date();
+  const dateStr = closedDate.toLocaleDateString('es-PE');
+  const timeStr = closedDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const methodStr = (data.payment?.method || 'EFECTIVO').toUpperCase();
 
-  esc.align('center').size(2, 2).bold(true).text('FOODCORE RESTOBAR').feed(1);
-  esc.size(1, 1).bold(false).text('Comprobante de Cuenta / Consumo').feed(1);
+  // 1. Encabezado
+  esc.align('center').size(1, 2).bold(true).text('LA CHICHARRONERIA').feed(1);
+  esc.size(1, 1).bold(false).text('COMPROBANTE DE PAGO').feed(1);
   esc.line('=');
 
+  // 2. Datos de atención
   esc.align('left');
-  esc.twoCol(`Mesa: ${data.tableLabel || 'N/A'}`, `Fecha: ${now}`);
-  esc.twoCol(`Mozo: ${data.waiterName || 'Mozo'}`, `Caja: ${data.cashierName || 'Caja'}`);
+  esc.twoCol('Mesa:', data.tableLabel || 'N/A');
+  esc.twoCol('Atendido por:', data.waiterName || 'Mozo');
+  esc.twoCol('Cajero:', data.cashierName || 'Caja');
+  esc.twoCol('Fecha / Hora:', `${dateStr} ${timeStr}`);
+  esc.line('=');
+
+  // 3. Detalle de consumo
+  esc.align('center').bold(true).text('DETALLE DE CONSUMO').feed(1);
   esc.line('-');
 
   esc.bold(true).threeCol('CANT', 'DESCRIPCION', 'TOTAL').bold(false);
   esc.line('-');
 
   for (const item of (data.lines || [])) {
-    const qtyStr = `${item.quantity || 1}x`;
+    const qtyStr = `${item.quantity || 1} X`;
     const priceStr = `S/ ${(item.subtotal || item.unitPrice * item.quantity || 0).toFixed(2)}`;
     esc.threeCol(qtyStr, item.productName || item.name, priceStr);
     if (item.notes) {
-      esc.text(`    ${item.notes}`).feed(1);
+      esc.text(`    (${item.notes})`).feed(1);
     }
   }
 
+  // 4. TOTAL PAGADO
   esc.line('=');
-  esc.align('right').size(1, 2).bold(true).text(`TOTAL: S/ ${(data.totalAmount || 0).toFixed(2)}`).feed(1);
+  esc.size(1, 2).bold(true);
+  esc.twoCol('TOTAL PAGADO:', `S/ ${(data.totalAmount || 0).toFixed(2)}`);
   esc.size(1, 1).bold(false);
 
+  // 5. Desglose de pago
   if (data.payment) {
     esc.line('-');
-    esc.twoCol('Metodo de Pago:', (data.payment.method || 'Efectivo').toUpperCase());
+    esc.twoCol('Metodo de Pago:', methodStr);
     if (data.payment.receivedAmount) {
-      esc.twoCol('Monto Recibido:', `S/ ${Number(data.payment.receivedAmount).toFixed(2)}`);
+      esc.twoCol('Recibido:', `S/ ${Number(data.payment.receivedAmount).toFixed(2)}`);
       esc.twoCol('Vuelto:', `S/ ${Number(data.payment.changeAmount || 0).toFixed(2)}`);
     }
     if (data.payment.reference) {
       esc.twoCol('Ref / Op:', data.payment.reference);
     }
+    if (data.payment.securityCode) {
+      esc.twoCol('Cod. Seguridad:', data.payment.securityCode);
+    }
   }
 
-  esc.line('-');
-  esc.align('center').text('¡Gracias por su preferencia!').feed(1);
-  esc.text('FoodCore POS Cloud').feed(1);
+  // 6. Pie de página personalizado CodeLabs
+  esc.line('=');
+  esc.align('center').bold(true);
+  esc.text('!GRACIAS POR SU PREFERENCIA!').feed(1);
+  esc.bold(false).size(1, 1);
+  esc.text('Created by CodeLabs').feed(1);
+  esc.text('https://codelabs-solutions.com').feed(1);
   esc.cut();
   esc.openDrawer();
 
@@ -201,7 +227,7 @@ function sendToPrinter(rawBuffer) {
       socket.write(rawBuffer, () => {
         socket.end();
         isFinished = true;
-        resolve({ success: true, message: 'Ticket enviado a la impresora térmico con éxito.' });
+        resolve({ success: true, message: 'Ticket enviado a la impresora térmica con éxito.' });
       });
     });
 
@@ -233,10 +259,10 @@ function getLocalIps() {
 
 // HTTP Server
 const server = http.createServer(async (req, res) => {
-  // CORS Headers so any device (smartphones, tablets, Vercel web) can send print jobs
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, *');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -299,7 +325,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Ruta no encontrada' }));
   } catch (error) {
-    console.error('❌ Error procesando impresión:', error.message);
+    console.error('Error procesando impresión:', error.message);
     res.writeHead(500, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: false, message: error.message }));
   }
