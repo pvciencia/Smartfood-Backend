@@ -310,11 +310,16 @@ function getLocalIps() {
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, *');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, *');
   res.setHeader('Access-Control-Allow-Private-Network', 'true');
 
   if (req.method === 'OPTIONS') {
-    res.writeHead(204);
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, *',
+      'Access-Control-Allow-Private-Network': 'true',
+    });
     res.end();
     return;
   }
@@ -416,7 +421,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(currentConfig.httpPort, () => {
+server.listen(currentConfig.httpPort, '0.0.0.0', () => {
   const localIps = getLocalIps();
   console.log('\n========================================================================');
   console.log('          🖨️   FOODCORE RESTOBAR - PUENTE DE IMPRESIÓN LOCAL   🖨️');
