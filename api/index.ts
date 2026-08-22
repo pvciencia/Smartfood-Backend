@@ -4,15 +4,15 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import express, { Express, Request, Response } from 'express';
 import { ValidationPipe } from '@nestjs/common';
 
-const server: Express = express();
-let isAppInitialized = false;
+let cachedServer: Express;
 
-async function bootstrap() {
-  if (!isAppInitialized) {
-    server.use(express.json({ limit: '50mb' }));
-    server.use(express.urlencoded({ limit: '50mb', extended: true }));
+async function bootstrapServer(): Promise<Express> {
+  if (!cachedServer) {
+    const expressApp: Express = express();
+    expressApp.use(express.json({ limit: '50mb' }));
+    expressApp.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-    const app = await NestFactory.create(AppModule, new ExpressAdapter(server));
+    const app = await NestFactory.create(AppModule, new ExpressAdapter(expressApp));
 
     const rawOrigins = process.env.ALLOWED_ORIGINS ?? '*';
     const allowedOrigins = rawOrigins.split(',').map((origin) => origin.trim());
@@ -46,8 +46,9 @@ async function bootstrap() {
     );
 
     await app.init();
-    isAppInitialized = true;
+    cachedServer = expressApp;
   }
+  return cachedServer;
 }
 
 export default async function handler(req: Request, res: Response) {
@@ -56,16 +57,27 @@ export default async function handler(req: Request, res: Response) {
   }
 
   try {
-    await bootstrap();
-    server(req, res);
+    const server = await bootstrapServer();
+    return new Promise<void>((resolve, reject) => {
+      res.on('finish', () => resolve());
+      res.on('close', () => resolve());
+      res.on('error', (err) => reject(err));
+      server(req, res, (err: any) => {
+        if (err) return reject(err);
+        resolve();
+      });
+    });
   } catch (error: any) {
     console.error('[Vercel Serverless Error]:', error);
-    return res.status(500).json({
-      statusCode: 500,
-      error: 'FUNCTION_INVOCATION_FAILED',
-      message: error?.message || 'Error al iniciar el servidor en Vercel',
-      stack: process.env.NODE_ENV === 'production' ? undefined : error?.stack,
-    });
+    if (!res.headersSent) {
+      return res.status(500).json({
+        statusCode: 500,
+        error: 'FUNCTION_INVOCATION_FAILED',
+        message: error?.message || 'Error al iniciar el servidor en Vercel',
+        stack: process.env.NODE_ENV === 'production' ? undefined : error?.stack,
+      });
+    }
   }
 }
+
 
