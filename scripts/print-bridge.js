@@ -128,34 +128,34 @@ function buildComandaBuffer(data) {
   const timeStr = sentDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true });
 
   // 1. Encabezado Centrado
-  esc.align('center').size(1, 1).bold(true).text('*** COMANDA DE COCINA ***').feed(1);
-  esc.size(2, 2).bold(true).text(`MESA: ${data.tableLabel || '1'}`).feed(1);
-  esc.size(1, 1).bold(false);
+  esc.bold(true).align('center').size(1, 1).text('*** COMANDA DE COCINA ***').feed(1);
+  esc.size(2, 2).text(`MESA: ${(data.tableLabel || '1').toUpperCase()}`).feed(1);
+  esc.size(1, 1);
   esc.text(`Ronda: #${data.roundNumber || 1}  |  Comanda: #${data.comandaNum || 1001}`).feed(1);
-  esc.twoCol(`Mozo: ${data.waiter || 'Mozo'}`, `Hora: ${timeStr}`);
+  esc.twoCol(`MOZO: ${data.waiter || 'Mozo'}`, `HORA: ${timeStr}`);
   esc.line('=');
 
   // 2. Platos con espacio "2 X  Plato" en letra grande (size 1, 2)
   esc.align('left');
   for (const item of (data.lines || [])) {
     const qty = String(item.qty || 1).trim();
-    const name = String(item.name || '').trim();
+    const name = String(item.name || '').trim().toUpperCase();
 
     esc.bold(true).size(1, 2).text(`${qty} X  ${name}`).feed(1);
-    esc.bold(false).size(1, 1);
+    esc.size(1, 1);
 
     if (item.dishEntry || item.dishMain) {
-      if (item.dishEntry) esc.text(`   • Entrada: ${item.dishEntry}`).feed(1);
-      if (item.dishMain) esc.text(`   • Fondo:   ${item.dishMain}`).feed(1);
+      if (item.dishEntry) esc.text(`   • ENTRADA: ${item.dishEntry}`).feed(1);
+      if (item.dishMain) esc.text(`   • FONDO:   ${item.dishMain}`).feed(1);
     }
     if (item.notes) {
-      esc.text(`   (Nota: ${item.notes})`).feed(1);
+      esc.text(`   (NOTA: ${item.notes})`).feed(1);
     }
   }
 
   // 3. Pie de comanda
   esc.line('-');
-  esc.align('center').text('FoodCore POS - Cocina').feed(1);
+  esc.align('center').bold(true).text('FOODCORE POS - COCINA').feed(1);
   esc.cut();
 
   return esc.getBuffer();
@@ -170,28 +170,28 @@ function buildTicketBuffer(data) {
   const methodStr = (data.payment?.method || 'EFECTIVO').toUpperCase();
 
   // 1. Encabezado
-  esc.align('center').size(1, 2).bold(true).text('LA CHICHARRONERIA').feed(1);
-  esc.size(1, 1).bold(false).text('NOTA DE VENTA').feed(1);
+  esc.bold(true).align('center').size(1, 2).text('LA CHICHARRONERIA').feed(1);
+  esc.size(1, 1).text('NOTA DE VENTA').feed(1);
   esc.line('=');
 
   // 2. Datos de atención
   esc.align('left');
-  esc.twoCol('Mesa:', data.tableLabel || 'N/A');
-  esc.twoCol('Atendido por:', data.waiterName || 'Mozo');
-  esc.twoCol('Fecha / Hora:', `${dateStr} ${timeStr}`);
+  esc.twoCol('MESA:', (data.tableLabel || 'N/A').toUpperCase());
+  esc.twoCol('ATENDIDO POR:', data.waiterName || 'Mozo');
+  esc.twoCol('FECHA / HORA:', `${dateStr} ${timeStr}`);
   esc.line('=');
 
   // 3. Detalle de consumo
   esc.align('center').bold(true).text('DETALLE DE CONSUMO').feed(1);
   esc.line('-');
 
-  esc.bold(true).threeCol('CANT', 'DESCRIPCION', 'TOTAL').bold(false);
+  esc.bold(true).threeCol('CANT', 'DESCRIPCION', 'TOTAL');
   esc.line('-');
 
   for (const item of (data.lines || [])) {
     const qtyStr = `${item.quantity || 1} X`;
     const priceStr = `S/ ${(item.subtotal || item.unitPrice * item.quantity || 0).toFixed(2)}`;
-    esc.threeCol(qtyStr, item.productName || item.name, priceStr);
+    esc.bold(true).threeCol(qtyStr, item.productName || item.name, priceStr);
     if (item.notes) {
       esc.text(`    (${item.notes})`).feed(1);
     }
@@ -201,21 +201,21 @@ function buildTicketBuffer(data) {
   esc.line('=');
   esc.size(1, 2).bold(true);
   esc.twoCol('TOTAL PAGADO:', `S/ ${(data.totalAmount || 0).toFixed(2)}`);
-  esc.size(1, 1).bold(false);
+  esc.size(1, 1);
 
   // 5. Desglose de pago
   if (data.payment) {
     esc.line('-');
-    esc.twoCol('Metodo de Pago:', methodStr);
+    esc.bold(true).twoCol('METODO DE PAGO:', methodStr);
     if (data.payment.receivedAmount) {
       esc.twoCol('Recibido:', `S/ ${Number(data.payment.receivedAmount).toFixed(2)}`);
       esc.twoCol('Vuelto:', `S/ ${Number(data.payment.changeAmount || 0).toFixed(2)}`);
     }
     if (data.payment.reference) {
-      esc.twoCol('Ref / Op:', data.payment.reference);
+      esc.twoCol('REF / OP:', data.payment.reference);
     }
     if (data.payment.securityCode) {
-      esc.twoCol('Cod. Seguridad:', data.payment.securityCode);
+      esc.twoCol('COD. SEGURIDAD:', data.payment.securityCode);
     }
   }
 
@@ -223,7 +223,7 @@ function buildTicketBuffer(data) {
   esc.line('=');
   esc.align('center').bold(true);
   esc.text('!GRACIAS POR SU PREFERENCIA!').feed(1);
-  esc.bold(false).size(1, 1);
+  esc.size(1, 1);
   esc.text('Created by CodeLabs').feed(1);
   esc.text('https://codelabs-solutions.com').feed(1);
   esc.cut();
