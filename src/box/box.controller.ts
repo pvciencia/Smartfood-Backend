@@ -3,6 +3,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -30,5 +31,15 @@ export class BoxController {
   @Get('comandas/:id')
   getComandaDetail(@Param('id', ParseIntPipe) id: number) {
     return this.boxService.getComandaDetail(id);
+  }
+
+  @Post('reset')
+  resetBox() {
+    return this.boxService.archiveAndResetBox('MANUAL');
+  }
+
+  @Get('archives')
+  getArchives() {
+    return this.boxService.getArchives();
   }
 }

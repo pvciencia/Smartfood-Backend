@@ -115,6 +115,7 @@ model Product {
   categoryId     Int
   category       ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   isDailySpecial Boolean         @default(false)
+  isDailyExtra   Boolean         @default(false)
   dailyShift     DailyShift?
   dishType       DishType?
   stock          Int?            @default(0)
@@ -151,6 +152,8 @@ model Order {
   waiterId         Int
   waiter           User        @relation("OrderWaiter", fields: [waiterId], references: [id], onDelete: Restrict)
   status           OrderStatus @default(OPEN)
+  isArchived       Boolean     @default(false)
+  archivedAt       DateTime?
   totalAmount      Decimal     @default(0) @db.Decimal(10, 2)
   combinedTableIds Int[]       @default([])
   openedAt         DateTime    @default(now())
@@ -165,6 +168,7 @@ model Order {
   @@index([tableId])
   @@index([waiterId])
   @@index([status])
+  @@index([isArchived])
 }
 
 model OrderRound {
@@ -256,4 +260,17 @@ model SupplyMovement {
   createdAt   DateTime     @default(now())
 
   @@index([supplyId])
+}
+
+model BoxArchive {
+  id                Int      @id @default(autoincrement())
+  resetType         String   @default("MANUAL") // "MANUAL" | "CRON_MIDNIGHT"
+  totalRevenue      Decimal  @default(0) @db.Decimal(10, 2)
+  cashTotal         Decimal  @default(0) @db.Decimal(10, 2)
+  yapeTotal         Decimal  @default(0) @db.Decimal(10, 2)
+  plinTotal         Decimal  @default(0) @db.Decimal(10, 2)
+  digitalTotal      Decimal  @default(0) @db.Decimal(10, 2)
+  totalClosedOrders Int      @default(0)
+  snapshotData      Json
+  createdAt         DateTime @default(now())
 }

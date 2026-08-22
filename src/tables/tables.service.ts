@@ -197,6 +197,7 @@ export class TablesService {
 
     const where: any = {
       status: OrderStatus.CLOSED,
+      isArchived: false,
       OR: [
         { tableId },
         { combinedTableIds: { has: tableId } },
