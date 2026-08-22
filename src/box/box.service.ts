@@ -26,7 +26,9 @@ export class BoxService {
       .filter((p) => p.method === PaymentMethod.PLIN)
       .reduce((sum, p) => sum + Number(p.amount), 0);
 
-    const totalClosedOrders = payments.length;
+    const totalClosedOrders = await this.prisma.order.count({
+      where: { status: OrderStatus.CLOSED },
+    });
     const averagePerTable =
       totalClosedOrders > 0 ? totalRevenue / totalClosedOrders : 0;
 
@@ -56,7 +58,7 @@ export class BoxService {
       else if (upper === 'PLIN') mappedMethod = PaymentMethod.PLIN;
 
       if (mappedMethod) {
-        where.payment = { method: mappedMethod };
+        where.payments = { some: { method: mappedMethod } };
       }
     }
 
@@ -65,10 +67,11 @@ export class BoxService {
       include: {
         table: { include: { floor: true } },
         waiter: { select: { id: true, firstName: true, lastName: true, email: true } },
-        payment: {
+        payments: {
           include: {
             cashier: { select: { id: true, firstName: true, lastName: true, email: true } },
           },
+          orderBy: { id: 'asc' },
         },
         lines: true,
       },
@@ -93,11 +96,12 @@ export class BoxService {
         .join(' ')
         .trim() || o.waiter.email;
 
-      const cashierName = o.payment?.cashier
-        ? ([o.payment.cashier.firstName, o.payment.cashier.lastName]
+      const firstCashier = o.payments?.[0]?.cashier;
+      const cashierName = firstCashier
+        ? ([firstCashier.firstName, firstCashier.lastName]
             .filter(Boolean)
             .join(' ')
-            .trim() || o.payment.cashier.email)
+            .trim() || firstCashier.email)
         : 'Cajero';
 
       let displayTableLabel = o.table.label;
@@ -110,6 +114,26 @@ export class BoxService {
         }
       }
 
+      const mappedPayments = (o.payments || []).map((p) => {
+        const pCashier = p.cashier
+          ? [p.cashier.firstName, p.cashier.lastName].filter(Boolean).join(' ').trim() || p.cashier.email
+          : 'Cajero';
+        return {
+          id: p.id,
+          method: p.method.toLowerCase(),
+          reference: p.reference,
+          securityCode: p.securityCode,
+          operationDate: (p as any).operationDate,
+          amount: Number(p.amount),
+          receivedAmount: p.receivedAmount != null ? Number(p.receivedAmount) : Number(p.amount),
+          changeAmount: p.changeAmount != null ? Number(p.changeAmount) : 0,
+          cashierName: pCashier,
+          paidAt: p.paidAt,
+        };
+      });
+
+      const primaryPayment = mappedPayments[0] || undefined;
+
       return {
         id: o.id.toString(),
         tableId: o.tableId,
@@ -121,22 +145,8 @@ export class BoxService {
         isGrouped: o.combinedTableIds && o.combinedTableIds.length > 1,
         total: Number(o.totalAmount),
         closedAt: o.closedAt || o.updatedAt,
-        payment: o.payment
-          ? {
-              method: o.payment.method.toLowerCase(),
-              reference: o.payment.reference,
-              securityCode: o.payment.securityCode,
-              operationDate: (o.payment as any).operationDate,
-              amount: Number(o.payment.amount),
-              receivedAmount: o.payment.receivedAmount
-                ? Number(o.payment.receivedAmount)
-                : Number(o.payment.amount),
-              changeAmount: o.payment.changeAmount
-                ? Number(o.payment.changeAmount)
-                : 0,
-              paidAt: o.payment.paidAt,
-            }
-          : undefined,
+        payment: primaryPayment,
+        payments: mappedPayments,
         lines: o.lines.map((l) => ({
           id: l.id.toString(),
           productId: l.productId,
@@ -156,7 +166,12 @@ export class BoxService {
       include: {
         table: { include: { floor: true } },
         waiter: { select: { id: true, firstName: true, lastName: true, email: true } },
-        payment: true,
+        payments: {
+          include: {
+            cashier: { select: { id: true, firstName: true, lastName: true, email: true } },
+          },
+          orderBy: { id: 'asc' },
+        },
         lines: true,
       },
     });
@@ -170,6 +185,26 @@ export class BoxService {
       .join(' ')
       .trim() || order.waiter.email;
 
+    const mappedPayments = (order.payments || []).map((p) => {
+      const pCashier = p.cashier
+        ? [p.cashier.firstName, p.cashier.lastName].filter(Boolean).join(' ').trim() || p.cashier.email
+        : 'Cajero';
+      return {
+        id: p.id,
+        method: p.method.toLowerCase(),
+        reference: p.reference,
+        securityCode: p.securityCode,
+        operationDate: (p as any).operationDate,
+        amount: Number(p.amount),
+        receivedAmount: p.receivedAmount != null ? Number(p.receivedAmount) : undefined,
+        changeAmount: p.changeAmount != null ? Number(p.changeAmount) : undefined,
+        cashierName: pCashier,
+        paidAt: p.paidAt,
+      };
+    });
+
+    const primaryPayment = mappedPayments[0] || undefined;
+
     return {
       id: order.id.toString(),
       tableId: order.tableId,
@@ -178,18 +213,8 @@ export class BoxService {
       waiter: waiterName,
       total: Number(order.totalAmount),
       closedAt: order.closedAt || order.updatedAt,
-      payment: order.payment
-        ? {
-            method: order.payment.method.toLowerCase(),
-            reference: order.payment.reference,
-            securityCode: order.payment.securityCode,
-            operationDate: (order.payment as any).operationDate,
-            amount: Number(order.payment.amount),
-            receivedAmount: order.payment.receivedAmount ? Number(order.payment.receivedAmount) : undefined,
-            changeAmount: order.payment.changeAmount ? Number(order.payment.changeAmount) : undefined,
-            paidAt: order.payment.paidAt,
-          }
-        : undefined,
+      payment: primaryPayment,
+      payments: mappedPayments,
       lines: order.lines.map((l) => ({
         id: l.id.toString(),
         productId: l.productId,
@@ -202,3 +227,4 @@ export class BoxService {
     };
   }
 }
+

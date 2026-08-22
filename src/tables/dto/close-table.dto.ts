@@ -1,9 +1,43 @@
-import { IsEnum, IsNumber, IsOptional, IsString, IsArray } from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsString, IsArray, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { PaymentMethod } from '@prisma/client';
 
-export class CloseTableDto {
+export class CloseTablePaymentItemDto {
   @IsEnum(PaymentMethod, { message: 'Método de pago inválido' })
   method: PaymentMethod;
+
+  @IsNumber()
+  amount: number;
+
+  @IsOptional()
+  @IsNumber()
+  receivedAmount?: number;
+
+  @IsOptional()
+  @IsNumber()
+  changeAmount?: number;
+
+  @IsOptional()
+  @IsString()
+  reference?: string;
+
+  @IsOptional()
+  @IsString()
+  securityCode?: string;
+
+  @IsOptional()
+  @IsString()
+  operationDate?: string;
+
+  @IsOptional()
+  @IsString()
+  paidAt?: string;
+}
+
+export class CloseTableDto {
+  @IsOptional()
+  @IsEnum(PaymentMethod, { message: 'Método de pago inválido' })
+  method?: PaymentMethod;
 
   @IsOptional()
   @IsString()
@@ -31,6 +65,12 @@ export class CloseTableDto {
 
   @IsOptional()
   @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CloseTablePaymentItemDto)
+  payments?: CloseTablePaymentItemDto[];
+
+  @IsOptional()
+  @IsArray()
   lines?: {
     productId?: number;
     productName: string;
@@ -39,3 +79,4 @@ export class CloseTableDto {
     notes?: string;
   }[];
 }
+

@@ -216,10 +216,11 @@ export class TablesService {
       include: {
         table: { select: { id: true, label: true } },
         waiter: { select: { id: true, firstName: true, lastName: true, email: true } },
-        payment: {
+        payments: {
           include: {
             cashier: { select: { id: true, firstName: true, lastName: true, email: true } },
           },
+          orderBy: { id: 'asc' },
         },
         rounds: {
           include: { lines: true },
@@ -246,8 +247,9 @@ export class TablesService {
       const waiterName = o.waiter
         ? [o.waiter.firstName, o.waiter.lastName].filter(Boolean).join(' ').trim() || o.waiter.email
         : 'Garzón';
-      const cashierName = o.payment?.cashier
-        ? [o.payment.cashier.firstName, o.payment.cashier.lastName].filter(Boolean).join(' ').trim() || o.payment.cashier.email
+      const firstCashier = o.payments?.[0]?.cashier;
+      const cashierName = firstCashier
+        ? [firstCashier.firstName, firstCashier.lastName].filter(Boolean).join(' ').trim() || firstCashier.email
         : 'Cajero';
 
       const isGrouped = o.combinedTableIds && o.combinedTableIds.length > 1;
@@ -262,6 +264,26 @@ export class TablesService {
         }
       }
 
+      const mappedPayments = (o.payments || []).map((p) => {
+        const pCashier = p.cashier
+          ? [p.cashier.firstName, p.cashier.lastName].filter(Boolean).join(' ').trim() || p.cashier.email
+          : 'Cajero';
+        return {
+          id: p.id,
+          method: p.method,
+          amount: Number(p.amount),
+          receivedAmount: p.receivedAmount ? Number(p.receivedAmount) : undefined,
+          changeAmount: p.changeAmount ? Number(p.changeAmount) : undefined,
+          reference: p.reference,
+          securityCode: p.securityCode,
+          operationDate: (p as any).operationDate,
+          cashierName: pCashier,
+          paidAt: p.paidAt,
+        };
+      });
+
+      const primaryPayment = mappedPayments[0] || undefined;
+
       return {
         id: o.id,
         tableId: o.tableId,
@@ -273,18 +295,8 @@ export class TablesService {
         totalAmount: Number(o.totalAmount),
         waiterName,
         cashierName,
-        payment: o.payment
-          ? {
-              method: o.payment.method,
-              amount: Number(o.payment.amount),
-              receivedAmount: o.payment.receivedAmount ? Number(o.payment.receivedAmount) : undefined,
-              changeAmount: o.payment.changeAmount ? Number(o.payment.changeAmount) : undefined,
-              reference: o.payment.reference,
-              securityCode: o.payment.securityCode,
-              operationDate: (o.payment as any).operationDate,
-              paidAt: o.payment.paidAt,
-            }
-          : undefined,
+        payment: primaryPayment,
+        payments: mappedPayments,
         lines: o.lines.map((l) => ({
           id: l.id,
           productId: l.productId,
@@ -599,7 +611,7 @@ export class TablesService {
 
     const orderLines = activeOrder.lines || [];
 
-    // Calculate final total amount
+    // Calculate final total amount from order lines
     const linesTotal = orderLines.reduce(
       (sum, l) => sum + Number(l.subtotal),
       0,
@@ -612,27 +624,54 @@ export class TablesService {
       finalTotal = Number(activeOrder.totalAmount);
     }
 
-    // Map payment method safely
-    let mappedMethod: PaymentMethod = dto.method;
-    const upperMethod = String(dto.method || '').toUpperCase();
-    if (upperMethod === 'EFECTIVO' || upperMethod === 'CASH') mappedMethod = PaymentMethod.CASH;
-    else if (upperMethod === 'YAPE') mappedMethod = PaymentMethod.YAPE;
-    else if (upperMethod === 'PLIN') mappedMethod = PaymentMethod.PLIN;
+    const helperMapMethod = (method: any): PaymentMethod => {
+      const upperMethod = String(method || '').toUpperCase();
+      if (upperMethod === 'EFECTIVO' || upperMethod === 'CASH') return PaymentMethod.CASH;
+      if (upperMethod === 'YAPE') return PaymentMethod.YAPE;
+      if (upperMethod === 'PLIN') return PaymentMethod.PLIN;
+      return PaymentMethod.CASH;
+    };
 
-    // Create Payment record with exact total amount and cash details
-    await this.prisma.payment.create({
-      data: {
-        orderId: activeOrder.id,
-        method: mappedMethod,
-        amount: finalTotal,
-        receivedAmount: dto.receivedAmount,
-        changeAmount: dto.changeAmount,
-        reference: dto.reference,
-        securityCode: dto.securityCode,
-        operationDate: dto.operationDate,
-        cashierId: userId,
-      } as any,
-    });
+    // If multiple payments are provided
+    if (dto.payments && dto.payments.length > 0) {
+      let sumPayments = 0;
+      for (const p of dto.payments) {
+        const pAmount = Number(p.amount) || 0;
+        sumPayments += pAmount;
+        await this.prisma.payment.create({
+          data: {
+            orderId: activeOrder.id,
+            method: helperMapMethod(p.method),
+            amount: pAmount,
+            receivedAmount: p.receivedAmount != null ? Number(p.receivedAmount) : undefined,
+            changeAmount: p.changeAmount != null ? Number(p.changeAmount) : undefined,
+            reference: p.reference,
+            securityCode: p.securityCode,
+            operationDate: p.operationDate,
+            cashierId: userId,
+          },
+        });
+      }
+      if (finalTotal === 0 || sumPayments > finalTotal) {
+        finalTotal = sumPayments;
+      }
+    } else {
+      // Single payment fallback
+      const mappedMethod = helperMapMethod(dto.method);
+      await this.prisma.payment.create({
+        data: {
+          orderId: activeOrder.id,
+          method: mappedMethod,
+          amount: finalTotal,
+          receivedAmount: dto.receivedAmount != null ? Number(dto.receivedAmount) : undefined,
+          changeAmount: dto.changeAmount != null ? Number(dto.changeAmount) : undefined,
+          reference: dto.reference,
+          securityCode: dto.securityCode,
+          operationDate: dto.operationDate,
+          cashierId: userId,
+        },
+      });
+    }
 
     // Close Order & Free Table
     await this.prisma.order.update({
