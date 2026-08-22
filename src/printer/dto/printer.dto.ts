@@ -60,6 +60,34 @@ export class TicketLineDto {
   notes?: string;
 }
 
+export class PrintPaymentDetailDto {
+  @IsString()
+  method: string;
+
+  @IsNumber()
+  amount: number;
+
+  @IsOptional()
+  @IsNumber()
+  receivedAmount?: number;
+
+  @IsOptional()
+  @IsNumber()
+  changeAmount?: number;
+
+  @IsOptional()
+  @IsString()
+  reference?: string;
+
+  @IsOptional()
+  @IsString()
+  securityCode?: string;
+
+  @IsOptional()
+  @IsString()
+  operationDate?: string;
+}
+
 export class PrintTicketDto {
   @IsString()
   tableLabel: string;
@@ -84,7 +112,12 @@ export class PrintTicketDto {
     changeAmount?: number;
     reference?: string;
     securityCode?: string;
+    operationDate?: string;
   };
+
+  @IsOptional()
+  @IsArray()
+  payments?: PrintPaymentDetailDto[];
 
   @IsArray()
   lines: TicketLineDto[];

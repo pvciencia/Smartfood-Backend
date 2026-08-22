@@ -160,7 +160,7 @@ model Order {
 
   rounds           OrderRound[]
   lines            OrderLine[]
-  payment          Payment?
+  payments         Payment[]
 
   @@index([tableId])
   @@index([waiterId])
@@ -201,7 +201,7 @@ model OrderLine {
 
 model Payment {
   id             Int           @id @default(autoincrement())
-  orderId        Int           @unique
+  orderId        Int
   order          Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
   method         PaymentMethod
   amount         Decimal       @db.Decimal(10, 2)
@@ -215,6 +215,8 @@ model Payment {
   cashier        User          @relation("PaymentCashier", fields: [cashierId], references: [id], onDelete: Restrict)
   paidAt         DateTime      @default(now())
   createdAt      DateTime      @default(now())
+
+  @@index([orderId])
 }
 
 model SupplyCategory {

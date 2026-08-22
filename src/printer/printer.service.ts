@@ -1,4 +1,4 @@
-﻿import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import * as net from 'net';
 import { PrismaService } from '../prisma/prisma.service';
 import { EscPosBuilder } from './escpos.builder';
@@ -286,7 +286,34 @@ export class PrinterService {
       .size(1, 1)
       .bold(false);
 
-    if (dto.payment) {
+    let hasCash = false;
+
+    // Multiple Payments Breakdown
+    if (dto.payments && dto.payments.length > 0) {
+      builder.separator();
+      builder.bold(true).textLn('DETALLE DE PAGO(S):').bold(false);
+
+      dto.payments.forEach((p, idx) => {
+        const pMethodUpper = (p.method || 'EFECTIVO').toUpperCase();
+        if (pMethodUpper === 'EFECTIVO' || pMethodUpper === 'CASH') hasCash = true;
+        
+        const label = dto.payments!.length > 1 ? `Pago ${idx + 1} (${pMethodUpper}):` : `Método (${pMethodUpper}):`;
+        builder.row2Col(label, `S/ ${Number(p.amount).toFixed(2)}`, true);
+
+        if (p.receivedAmount) {
+          builder.textLn(`  Recibido: S/ ${Number(p.receivedAmount).toFixed(2)} | Vuelto: S/ ${Number(p.changeAmount || 0).toFixed(2)}`);
+        }
+        if (p.reference) {
+          builder.textLn(`  Ref/Op: ${p.reference}`);
+        }
+        if (p.securityCode) {
+          builder.textLn(`  Cod. Seguridad: ${p.securityCode}`);
+        }
+      });
+    } else if (dto.payment) {
+      const methodStr = (dto.payment.method || 'EFECTIVO').toUpperCase();
+      if (methodStr === 'EFECTIVO' || methodStr === 'CASH') hasCash = true;
+
       builder.separator();
       builder.row2Col('Metodo de Pago:', methodStr, true);
 
@@ -316,7 +343,7 @@ export class PrinterService {
       .feed(2)
       .cut();
 
-    if (methodStr === 'EFECTIVO' || methodStr === 'CASH') {
+    if (hasCash) {
       builder.openCashDrawer();
     }
 
