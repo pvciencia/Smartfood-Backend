@@ -1,0 +1,6 @@
+{
+  "httpPort": 3333,
+  "printerIp": "192.168.1.200",
+  "printerPort": 9100,
+  "paperWidth": 80
+}

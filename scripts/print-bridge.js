@@ -1,9 +1,9 @@
-﻿/**
+/**
  * FoodCore Local Thermal Print Bridge (Agente de Impresión Local)
  * 
  * Este servidor ligero corre en la PC de Caja (o cualquier PC en el local) y conecta
  * la aplicación web de FoodCore (desplegada en Vercel o en celulares de mozos)
- * con la Impresora Térmica conectada al router (192.168.100.100:9100).
+ * con la Impresora Térmica conectada en la red local (ESC/POS vía TCP/IP).
  * 
  * Requisitos: Node.js (Sin dependencias externas, usa módulos nativos de Node.js)
  */
@@ -11,11 +11,46 @@
 const http = require('http');
 const net = require('net');
 const os = require('os');
+const fs = require('fs');
+const path = require('path');
 
-const HTTP_PORT = process.env.BRIDGE_PORT || 3333;
-const PRINTER_IP = process.env.PRINTER_IP || '192.168.100.100';
-const PRINTER_PORT = process.env.PRINTER_PORT || 9100;
-const PAPER_WIDTH = parseInt(process.env.PRINTER_WIDTH || '80', 10);
+// --- Configuración y Persistencia (config.json) ---
+const CONFIG_FILE = path.join(__dirname, 'config.json');
+
+function loadConfig() {
+  const defaults = {
+    httpPort: parseInt(process.env.BRIDGE_PORT || '3333', 10),
+    printerIp: process.env.PRINTER_IP || '192.168.1.200',
+    printerPort: parseInt(process.env.PRINTER_PORT || '9100', 10),
+    paperWidth: parseInt(process.env.PRINTER_WIDTH || '80', 10),
+  };
+
+  try {
+    if (fs.existsSync(CONFIG_FILE)) {
+      const raw = fs.readFileSync(CONFIG_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      return { ...defaults, ...parsed };
+    } else {
+      fs.writeFileSync(CONFIG_FILE, JSON.stringify(defaults, null, 2), 'utf-8');
+    }
+  } catch (err) {
+    console.warn('[!] No se pudo leer config.json, usando valores por defecto:', err.message);
+  }
+  return defaults;
+}
+
+function saveConfig(newConfig) {
+  try {
+    currentConfig = { ...currentConfig, ...newConfig };
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(currentConfig, null, 2), 'utf-8');
+    return true;
+  } catch (err) {
+    console.error('[!] Error guardando config.json:', err.message);
+    return false;
+  }
+}
+
+let currentConfig = loadConfig();
 
 // --- ESC/POS Helper Functions ---
 function getEscPosBuilder(width = 80) {
@@ -86,9 +121,9 @@ function getEscPosBuilder(width = 80) {
   return esc.init();
 }
 
-// Build ESC/POS bytes for a Comanda (Diseño Corto y Claro con Letra Grande)
+// Build ESC/POS bytes for a Comanda
 function buildComandaBuffer(data) {
-  const esc = getEscPosBuilder(PAPER_WIDTH);
+  const esc = getEscPosBuilder(currentConfig.paperWidth);
   const sentDate = data.sentAt ? new Date(data.sentAt) : new Date();
   const timeStr = sentDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true });
 
@@ -126,9 +161,9 @@ function buildComandaBuffer(data) {
   return esc.getBuffer();
 }
 
-// Build ESC/POS bytes for a Sales Receipt / Ticket (Comprobante de Pago)
+// Build ESC/POS bytes for a Sales Receipt / Ticket
 function buildTicketBuffer(data) {
-  const esc = getEscPosBuilder(PAPER_WIDTH);
+  const esc = getEscPosBuilder(currentConfig.paperWidth);
   const closedDate = data.closedAt ? new Date(data.closedAt) : new Date();
   const dateStr = closedDate.toLocaleDateString('es-PE');
   const timeStr = closedDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true });
@@ -198,15 +233,18 @@ function buildTicketBuffer(data) {
 }
 
 // Build ESC/POS bytes for a Test Ticket
-function buildTestBuffer() {
-  const esc = getEscPosBuilder(PAPER_WIDTH);
+function buildTestBuffer(customIp, customPort) {
+  const esc = getEscPosBuilder(currentConfig.paperWidth);
+  const targetIp = customIp || currentConfig.printerIp;
+  const targetPort = customPort || currentConfig.printerPort;
+
   esc.align('center').size(2, 2).bold(true).text('FOODCORE POS').feed(1);
   esc.size(1, 1).bold(false).text('PRUEBA DE CONEXION EXITOSA').feed(1);
   esc.line('=');
   esc.align('left');
   esc.twoCol('Estado:', 'ONLINE (OK)');
-  esc.twoCol('Impresora IP:', PRINTER_IP);
-  esc.twoCol('Puerto TCP:', `${PRINTER_PORT}`);
+  esc.twoCol('Impresora IP:', targetIp);
+  esc.twoCol('Puerto TCP:', `${targetPort}`);
   esc.twoCol('Fecha/Hora:', new Date().toLocaleString('es-PE'));
   esc.line('-');
   esc.align('center').text('Impresion directa desde Print Bridge').feed(1);
@@ -215,29 +253,41 @@ function buildTestBuffer() {
 }
 
 // Send Raw Buffer via TCP Socket to the Thermal Printer
-function sendToPrinter(rawBuffer) {
+function sendToPrinter(rawBuffer, customIp, customPort) {
+  const targetIp = customIp || currentConfig.printerIp;
+  const targetPort = customPort || currentConfig.printerPort;
+
   return new Promise((resolve, reject) => {
     const socket = new net.Socket();
     let isFinished = false;
 
     socket.setTimeout(4000);
 
-    socket.connect(PRINTER_PORT, PRINTER_IP, () => {
+    socket.connect(targetPort, targetIp, () => {
       socket.write(rawBuffer, () => {
         socket.end();
         isFinished = true;
-        resolve({ success: true, message: 'Ticket enviado a la impresora térmica con éxito.' });
+        resolve({
+          success: true,
+          message: `Ticket enviado a la impresora ${targetIp}:${targetPort} con éxito.`,
+          printerIp: targetIp,
+          printerPort: targetPort,
+        });
       });
     });
 
     socket.on('timeout', () => {
       socket.destroy();
-      if (!isFinished) reject(new Error(`Tiempo de espera agotado conectando a ${PRINTER_IP}:${PRINTER_PORT}`));
+      if (!isFinished) {
+        reject(new Error(`Timeout de conexión: La impresora ${targetIp}:${targetPort} no respondió en 4000ms. Verifica que esté encendida, conectada a la red y que la IP sea correcta.`));
+      }
     });
 
     socket.on('error', (err) => {
       socket.destroy();
-      if (!isFinished) reject(new Error(`Error conectando a la impresora (${err.message})`));
+      if (!isFinished) {
+        reject(new Error(`Error conectando a la impresora ${targetIp}:${targetPort}: ${err.message}`));
+      }
     });
   });
 }
@@ -259,7 +309,7 @@ function getLocalIps() {
 // HTTP Server
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, *');
   res.setHeader('Access-Control-Allow-Private-Network', 'true');
 
@@ -283,39 +333,75 @@ const server = http.createServer(async (req, res) => {
   });
 
   try {
-    if (req.url === '/status' && req.method === 'GET') {
+    // 1. Estado y configuración actual
+    if ((req.url === '/status' || req.url === '/config') && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         status: 'online',
         service: 'FoodCore Print Bridge',
-        printerIp: PRINTER_IP,
-        printerPort: PRINTER_PORT,
-        paperWidth: PAPER_WIDTH,
+        printerIp: currentConfig.printerIp,
+        printerPort: currentConfig.printerPort,
+        paperWidth: currentConfig.paperWidth,
+        httpPort: currentConfig.httpPort,
+        configFile: CONFIG_FILE,
       }));
       return;
     }
 
+    // 2. Modificar configuración de impresora en caliente (desde el modal de la app web)
+    if ((req.url === '/config' || req.url === '/printer/config') && (req.method === 'POST' || req.method === 'PUT')) {
+      const data = await parseBody();
+      const updates = {};
+      if (data.printerIp || data.ip) updates.printerIp = (data.printerIp || data.ip).trim();
+      if (data.printerPort || data.port) updates.printerPort = Number(data.printerPort || data.port) || 9100;
+      if (data.paperWidth) updates.paperWidth = Number(data.paperWidth) || 80;
+
+      saveConfig(updates);
+      console.log(`\n[⚙️ CONFIG ACTUALIZADA] Nueva impresora: ${currentConfig.printerIp}:${currentConfig.printerPort} (${currentConfig.paperWidth}mm)`);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: true,
+        message: `Configuración actualizada a ${currentConfig.printerIp}:${currentConfig.printerPort}`,
+        config: currentConfig,
+      }));
+      return;
+    }
+
+    // 3. Imprimir prueba
     if (req.url === '/print/test' && req.method === 'POST') {
-      const buffer = buildTestBuffer();
-      const result = await sendToPrinter(buffer);
+      const data = await parseBody().catch(() => ({}));
+      const targetIp = data.ip || data.printerIp || currentConfig.printerIp;
+      const targetPort = Number(data.port || data.printerPort) || currentConfig.printerPort;
+
+      const buffer = buildTestBuffer(targetIp, targetPort);
+      const result = await sendToPrinter(buffer, targetIp, targetPort);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
       return;
     }
 
+    // 4. Imprimir comanda de cocina
     if (req.url === '/print/comanda' && req.method === 'POST') {
       const data = await parseBody();
+      const targetIp = data.printerIp || data.ip || currentConfig.printerIp;
+      const targetPort = Number(data.printerPort || data.port) || currentConfig.printerPort;
+
       const buffer = buildComandaBuffer(data);
-      const result = await sendToPrinter(buffer);
+      const result = await sendToPrinter(buffer, targetIp, targetPort);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
       return;
     }
 
+    // 5. Imprimir ticket de venta
     if (req.url === '/print/ticket' && req.method === 'POST') {
       const data = await parseBody();
+      const targetIp = data.printerIp || data.ip || currentConfig.printerIp;
+      const targetPort = Number(data.printerPort || data.port) || currentConfig.printerPort;
+
       const buffer = buildTicketBuffer(data);
-      const result = await sendToPrinter(buffer);
+      const result = await sendToPrinter(buffer, targetIp, targetPort);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
       return;
@@ -330,16 +416,19 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(HTTP_PORT, () => {
+server.listen(currentConfig.httpPort, () => {
   const localIps = getLocalIps();
-  console.log('\n======================================================');
-  console.log('   🖨️  FOODCORE LOCAL PRINT BRIDGE ACTIVO  🖨️');
-  console.log('======================================================');
-  console.log(`📡 Conectado a Impresora Térmica en: ${PRINTER_IP}:${PRINTER_PORT}`);
-  console.log(`💻 En esta misma PC de Caja usa:      http://localhost:${HTTP_PORT}`);
-  if (localIps.length > 0) {
-    console.log(`📱 En los CELULARES de los Mozos usa: http://${localIps[0]}:${HTTP_PORT}`);
+  console.log('\n========================================================================');
+  console.log('          🖨️   FOODCORE RESTOBAR - PUENTE DE IMPRESIÓN LOCAL   🖨️');
+  console.log('========================================================================');
+  console.log(` [✓] Estado:                    EN LÍNEA Y ESCUCHANDO SOLICITUDES`);
+  console.log(` [✓] Puerto Local:              http://localhost:${currentConfig.httpPort}`);
+  for (const ip of localIps) {
+    console.log(` [✓] IP Red (Wi-Fi):             http://${ip}:${currentConfig.httpPort}`);
   }
-  console.log('======================================================\n');
+  console.log(` [✓] Impresora Destino:         ${currentConfig.printerIp}:${currentConfig.printerPort} (TCP/IP)`);
+  console.log(` [i] Archivo Configuración:     ${CONFIG_FILE}`);
+  console.log('========================================================================');
+  console.log(' (Puedes cambiar la IP de la impresora desde la app web o en config.json)');
+  console.log('------------------------------------------------------------------------\n');
 });
-
