@@ -4,7 +4,10 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+export class PrismaService
+  extends PrismaClient
+  implements OnModuleInit, OnModuleDestroy
+{
   constructor() {
     const connectionString = process.env.DATABASE_URL || '';
     const isAccelerate =
@@ -14,7 +17,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     if (isAccelerate) {
       super({
         accelerateUrl: connectionString,
-      } as any);
+      });
     } else {
       const isLocal =
         !connectionString ||

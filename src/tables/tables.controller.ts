@@ -42,10 +42,7 @@ export class TablesController {
 
   // Combine & Uncombine Tables
   @Post('combine')
-  combineTables(
-    @Body() dto: CombineTablesDto,
-    @GetUser('id') userId: number,
-  ) {
+  combineTables(@Body() dto: CombineTablesDto, @GetUser('id') userId: number) {
     return this.tablesService.combineTables(dto, userId);
   }
 

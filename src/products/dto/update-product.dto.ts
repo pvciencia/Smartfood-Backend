@@ -38,6 +38,10 @@ export class UpdateProductDto {
   isDailySpecial?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  isDailyExtra?: boolean;
+
+  @IsOptional()
   @IsEnum(DailyShift)
   dailyShift?: DailyShift;
 
@@ -62,5 +66,3 @@ export class UpdateProductDto {
   @IsBoolean()
   isCombo?: boolean;
 }
-
-

@@ -28,4 +28,3 @@ import { PasswordService } from './password.service';
   exports: [AuthService, PasswordService],
 })
 export class AuthModule {}
-

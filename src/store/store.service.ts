@@ -37,7 +37,9 @@ export class StoreService {
   }
 
   async updateCategory(id: number, name: string) {
-    const category = await this.prisma.supplyCategory.findUnique({ where: { id } });
+    const category = await this.prisma.supplyCategory.findUnique({
+      where: { id },
+    });
     if (!category) {
       throw new NotFoundException('Categoría no encontrada');
     }
@@ -72,7 +74,9 @@ export class StoreService {
     // 1. Reasignación
     if (reassignToCategoryId) {
       if (reassignToCategoryId === id) {
-        throw new BadRequestException('La categoría de destino debe ser diferente');
+        throw new BadRequestException(
+          'La categoría de destino debe ser diferente',
+        );
       }
       const targetCategory = await this.prisma.supplyCategory.findUnique({
         where: { id: reassignToCategoryId },

@@ -108,7 +108,8 @@ export class MenuService {
       isDishCategory: p.category.isDishCategory,
       isBodega: p.category.isBodega,
       isDailySpecial: p.isDailySpecial,
-      dailyShift: p.isDailySpecial ? activeShift : undefined,
+      isDailyExtra: p.isDailyExtra,
+      dailyShift: p.isDailySpecial || p.isDailyExtra ? activeShift : undefined,
       dishType: p.dishType,
       isSoldOut: p.isSoldOut,
       isHidden: p.isHidden,
@@ -126,12 +127,26 @@ export class MenuService {
       (p) =>
         !this.isComboProduct(p) &&
         p.isDailySpecial &&
+        !p.isDailyExtra &&
         (this.isPlatoDelDiaCategory(p.category) ||
           p.dishType === 'FONDO' ||
-          (!p.dishType && !this.isEntradaCategory(p.category) && !this.isDesayunoCategory(p.category))),
+          (!p.dishType &&
+            !this.isEntradaCategory(p.category) &&
+            !this.isDesayunoCategory(p.category))),
     );
 
-    const dailySpecials = [...entries, ...mainDishes];
+    const dailyExtras = formatted.filter(
+      (p) =>
+        !this.isComboProduct(p) &&
+        p.isDailyExtra &&
+        (this.isPlatoDelDiaCategory(p.category) ||
+          p.dishType === 'FONDO' ||
+          (!p.dishType &&
+            !this.isEntradaCategory(p.category) &&
+            !this.isDesayunoCategory(p.category))),
+    );
+
+    const dailySpecials = [...entries, ...mainDishes, ...dailyExtras];
     const permanentProducts = formatted.filter(
       (p) =>
         !this.isEntradaCategory(p.category) &&
@@ -144,6 +159,7 @@ export class MenuService {
       dailySpecials,
       entries,
       mainDishes,
+      dailyExtras,
       permanentProducts,
       shifts: {
         almuerzo: activeShift === 'lunch' ? dailySpecials : [],
@@ -164,7 +180,8 @@ export class MenuService {
     // 3 Menu / Platos del día / Entradas y Fondos
     if (
       norm.includes('menu') ||
-      (norm.includes('plato') && (norm.includes('dia') || norm.includes('fondo'))) ||
+      (norm.includes('plato') &&
+        (norm.includes('dia') || norm.includes('fondo'))) ||
       norm.includes('entrada')
     ) {
       return 3;
@@ -174,13 +191,23 @@ export class MenuService {
     if (norm.includes('jugo')) return 4;
 
     // 5 Bebidas / Gaseosas / Refrescos
-    if (norm.includes('bebida') || norm.includes('gaseosa') || norm.includes('refresco')) return 5;
+    if (
+      norm.includes('bebida') ||
+      norm.includes('gaseosa') ||
+      norm.includes('refresco')
+    )
+      return 5;
 
     // 6 Desayuno
     if (norm.includes('desayuno')) return 6;
 
     // 7 Sandwich / Sándwich / Panes
-    if (norm.includes('sandwich') || norm.includes('sanguch') || norm.includes('pan')) return 7;
+    if (
+      norm.includes('sandwich') ||
+      norm.includes('sanguch') ||
+      norm.includes('pan')
+    )
+      return 7;
 
     // 8 Complementos / Adicionales / Guarniciones
     if (
@@ -216,11 +243,11 @@ export class MenuService {
       orderBy: [{ categoryId: 'asc' }, { id: 'asc' }],
     });
 
-    // Filter by star rule: for Desayunos, Entradas, Platos del día, must have isDailySpecial === true
+    // Filter by star rule: for Desayunos, Entradas, Platos del día, must have isDailySpecial === true or isDailyExtra === true
     const allowedProducts = products.filter((p) => {
       const catName = p.category?.name || '';
       if (this.isStarControlledCategory(catName)) {
-        return p.isDailySpecial === true;
+        return p.isDailySpecial === true || p.isDailyExtra === true;
       }
       return true;
     });
@@ -234,7 +261,10 @@ export class MenuService {
         })) ?? [];
 
       const comboDescription = comboItems
-        .map((ci) => `${ci.quantity > 1 ? `${ci.quantity}x ` : ''}${ci.productName}`)
+        .map(
+          (ci) =>
+            `${ci.quantity > 1 ? `${ci.quantity}x ` : ''}${ci.productName}`,
+        )
         .join(' + ');
 
       return {
@@ -246,7 +276,9 @@ export class MenuService {
         isDishCategory: p.category.isDishCategory,
         isBodega: p.category.isBodega,
         isDailySpecial: p.isDailySpecial,
-        dailyShift: p.isDailySpecial ? activeShift : undefined,
+        isDailyExtra: p.isDailyExtra,
+        dailyShift:
+          p.isDailySpecial || p.isDailyExtra ? activeShift : undefined,
         dishType: p.dishType,
         isSoldOut: p.isSoldOut,
         isCombo: p.isCombo,
@@ -267,12 +299,26 @@ export class MenuService {
       (p) =>
         !this.isComboProduct(p) &&
         p.isDailySpecial &&
+        !p.isDailyExtra &&
         (this.isPlatoDelDiaCategory(p.category) ||
           p.dishType === 'FONDO' ||
-          (!p.dishType && !this.isEntradaCategory(p.category) && !this.isDesayunoCategory(p.category))),
+          (!p.dishType &&
+            !this.isEntradaCategory(p.category) &&
+            !this.isDesayunoCategory(p.category))),
     );
 
-    const dailySpecials = [...entries, ...mainDishes];
+    const dailyExtras = formatted.filter(
+      (p) =>
+        !this.isComboProduct(p) &&
+        p.isDailyExtra &&
+        (this.isPlatoDelDiaCategory(p.category) ||
+          p.dishType === 'FONDO' ||
+          (!p.dishType &&
+            !this.isEntradaCategory(p.category) &&
+            !this.isDesayunoCategory(p.category))),
+    );
+
+    const dailySpecials = [...entries, ...mainDishes, ...dailyExtras];
     const combos = formatted.filter((p) => this.isComboProduct(p));
 
     // Products that belong to regular categories (including Desayunos with star, excluding Entradas & Platos del Día which are in Menú)
@@ -301,7 +347,9 @@ export class MenuService {
       }))
       .sort((a, b) => {
         if (a.rank !== b.rank) return a.rank - b.rank;
-        return a.category.localeCompare(b.category, 'es', { sensitivity: 'base' });
+        return a.category.localeCompare(b.category, 'es', {
+          sensitivity: 'base',
+        });
       })
       .map(({ category, items }) => ({ category, items }));
 
@@ -310,6 +358,7 @@ export class MenuService {
       dailySpecials,
       entries,
       mainDishes,
+      dailyExtras,
       combos,
       permanentProducts,
       categorizedMenu,
@@ -325,4 +374,3 @@ export class MenuService {
     return this.menuPdfService.generateMenuPdf(publicMenu);
   }
 }
-

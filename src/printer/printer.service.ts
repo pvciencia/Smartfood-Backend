@@ -22,13 +22,13 @@ export class PrinterService {
       const [ipSetting, portSetting, widthSetting] = await Promise.all([
         this.prisma.storeSetting.findUnique({ where: { key: 'PRINTER_IP' } }),
         this.prisma.storeSetting.findUnique({ where: { key: 'PRINTER_PORT' } }),
-        this.prisma.storeSetting.findUnique({ where: { key: 'PRINTER_WIDTH' } }),
+        this.prisma.storeSetting.findUnique({
+          where: { key: 'PRINTER_WIDTH' },
+        }),
       ]);
 
       const ip =
-        ipSetting?.value ||
-        process.env.PRINTER_IP ||
-        '192.168.100.100';
+        ipSetting?.value || process.env.PRINTER_IP || '192.168.100.100';
       const port = portSetting
         ? parseInt(portSetting.value, 10)
         : parseInt(process.env.PRINTER_PORT || '9100', 10);
@@ -38,7 +38,9 @@ export class PrinterService {
 
       return { ip, port, paperWidth };
     } catch (error) {
-      this.logger.warn(`Error reading printer config from DB: ${error.message}`);
+      this.logger.warn(
+        `Error reading printer config from DB: ${error.message}`,
+      );
       return {
         ip: process.env.PRINTER_IP || '192.168.100.100',
         port: parseInt(process.env.PRINTER_PORT || '9100', 10),
@@ -71,14 +73,23 @@ export class PrinterService {
       }),
     ]);
 
-    this.logger.log(`Printer configuration updated to ${ip}:${port} (${paperWidth}mm)`);
-    return { success: true, message: 'Configuracion de impresora guardada con exito' };
+    this.logger.log(
+      `Printer configuration updated to ${ip}:${port} (${paperWidth}mm)`,
+    );
+    return {
+      success: true,
+      message: 'Configuracion de impresora guardada con exito',
+    };
   }
 
   /**
    * Sends raw ESC/POS byte buffer to the physical thermal printer via TCP Socket
    */
-  private async sendRaw(buffer: Buffer, customIp?: string, customPort?: number): Promise<{ success: boolean; message: string }> {
+  private async sendRaw(
+    buffer: Buffer,
+    customIp?: string,
+    customPort?: number,
+  ): Promise<{ success: boolean; message: string }> {
     const config = await this.getConfig();
     const host = customIp || config.ip;
     const port = customPort || config.port;
@@ -98,11 +109,18 @@ export class PrinterService {
       socket.setTimeout(4000);
 
       socket.connect(port, host, () => {
-        this.logger.log(`Conectado a la impresora en ${host}:${port}. Enviando ${buffer.length} bytes...`);
+        this.logger.log(
+          `Conectado a la impresora en ${host}:${port}. Enviando ${buffer.length} bytes...`,
+        );
         socket.write(buffer, (err) => {
           if (err) {
-            this.logger.error(`Error enviando datos a la impresora: ${err.message}`);
-            finish(false, `Error enviando datos a la impresora: ${err.message}`);
+            this.logger.error(
+              `Error enviando datos a la impresora: ${err.message}`,
+            );
+            finish(
+              false,
+              `Error enviando datos a la impresora: ${err.message}`,
+            );
           } else {
             setTimeout(() => {
               finish(true, `Impresion enviada correctamente a ${host}:${port}`);
@@ -112,7 +130,9 @@ export class PrinterService {
       });
 
       socket.on('timeout', () => {
-        this.logger.error(`Timeout (4s) conectando a la impresora en ${host}:${port}`);
+        this.logger.error(
+          `Timeout (4s) conectando a la impresora en ${host}:${port}`,
+        );
         finish(
           false,
           `No se pudo conectar a la impresora en ${host}:${port} (Tiempo de espera agotado). Verifica que la impresora este encendida y conectada a la red.`,
@@ -120,7 +140,9 @@ export class PrinterService {
       });
 
       socket.on('error', (err: any) => {
-        this.logger.error(`Error de socket en ${host}:${port}: ${err.message} (${err.code})`);
+        this.logger.error(
+          `Error de socket en ${host}:${port}: ${err.message} (${err.code})`,
+        );
         let detail = err.message;
         if (err.code === 'ECONNREFUSED') {
           detail = `Conexion rechazada en ${host}:${port}. Verifica la IP y que el puerto 9100 este habilitado en la impresora.`;
@@ -143,7 +165,11 @@ export class PrinterService {
     const builder = new EscPosBuilder(config.paperWidth);
     const now = new Date();
     const dateStr = now.toLocaleDateString('es-PE');
-    const timeStr = now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const timeStr = now.toLocaleTimeString('es-PE', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
 
     builder
       .init()
@@ -181,7 +207,11 @@ export class PrinterService {
 
     const comandaNum = dto.comandaNum || 1000 + dto.roundNumber;
     const sentDate = dto.sentAt ? new Date(dto.sentAt) : new Date();
-    const timeStr = sentDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const timeStr = sentDate.toLocaleTimeString('es-PE', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
 
     builder
       .init()
@@ -237,7 +267,10 @@ export class PrinterService {
 
     const closedDate = dto.closedAt ? new Date(dto.closedAt) : new Date();
     const dateStr = closedDate.toLocaleDateString('es-PE');
-    const timeStr = closedDate.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+    const timeStr = closedDate.toLocaleTimeString('es-PE', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
     const methodStr = (dto.payment?.method || 'EFECTIVO').toUpperCase();
 
     builder
@@ -294,13 +327,19 @@ export class PrinterService {
 
       dto.payments.forEach((p, idx) => {
         const pMethodUpper = (p.method || 'EFECTIVO').toUpperCase();
-        if (pMethodUpper === 'EFECTIVO' || pMethodUpper === 'CASH') hasCash = true;
-        
-        const label = dto.payments!.length > 1 ? `Pago ${idx + 1} (${pMethodUpper}):` : `Método (${pMethodUpper}):`;
+        if (pMethodUpper === 'EFECTIVO' || pMethodUpper === 'CASH')
+          hasCash = true;
+
+        const label =
+          dto.payments!.length > 1
+            ? `Pago ${idx + 1} (${pMethodUpper}):`
+            : `Método (${pMethodUpper}):`;
         builder.row2Col(label, `S/ ${Number(p.amount).toFixed(2)}`, true);
 
         if (p.receivedAmount) {
-          builder.textLn(`  Recibido: S/ ${Number(p.receivedAmount).toFixed(2)} | Vuelto: S/ ${Number(p.changeAmount || 0).toFixed(2)}`);
+          builder.textLn(
+            `  Recibido: S/ ${Number(p.receivedAmount).toFixed(2)} | Vuelto: S/ ${Number(p.changeAmount || 0).toFixed(2)}`,
+          );
         }
         if (p.reference) {
           builder.textLn(`  Ref/Op: ${p.reference}`);
@@ -317,8 +356,15 @@ export class PrinterService {
       builder.row2Col('Metodo de Pago:', methodStr, true);
 
       if (dto.payment.receivedAmount) {
-        builder.row2Col('Recibido:', `S/ ${Number(dto.payment.receivedAmount).toFixed(2)}`);
-        builder.row2Col('Vuelto:', `S/ ${Number(dto.payment.changeAmount || 0).toFixed(2)}`, true);
+        builder.row2Col(
+          'Recibido:',
+          `S/ ${Number(dto.payment.receivedAmount).toFixed(2)}`,
+        );
+        builder.row2Col(
+          'Vuelto:',
+          `S/ ${Number(dto.payment.changeAmount || 0).toFixed(2)}`,
+          true,
+        );
       }
 
       if (dto.payment.reference) {
@@ -349,4 +395,3 @@ export class PrinterService {
     return this.sendRaw(builder.toBuffer());
   }
 }
-
