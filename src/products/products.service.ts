@@ -45,17 +45,30 @@ export class ProductsService {
     });
   }
 
-  async createCategory(dto: CreateProductCategoryDto) {
-    const existing = await this.prisma.productCategory.findUnique({
-      where: { name: dto.name },
+    async createCategory(dto: CreateProductCategoryDto) {
+    const trimmedName = dto.name.trim();
+    const existing = await this.prisma.productCategory.findFirst({
+      where: { name: { equals: trimmedName, mode: 'insensitive' } },
     });
     if (existing) {
-      throw new BadRequestException(`La categoría '${dto.name}' ya existe`);
+      if (dto.isBodega && !existing.isBodega) {
+        return this.prisma.productCategory.update({
+          where: { id: existing.id },
+          data: { isBodega: true },
+        });
+      }
+      if (dto.isDishCategory && !existing.isDishCategory) {
+        return this.prisma.productCategory.update({
+          where: { id: existing.id },
+          data: { isDishCategory: true },
+        });
+      }
+      throw new BadRequestException(`La categoría '${trimmedName}' ya existe`);
     }
 
     return this.prisma.productCategory.create({
       data: {
-        name: dto.name,
+        name: trimmedName,
         isDishCategory: dto.isDishCategory ?? false,
         isBodega: dto.isBodega ?? false,
       },
@@ -650,3 +663,4 @@ export class ProductsService {
     };
   }
 }
+
