@@ -88,7 +88,10 @@ export class UsersService {
     return user;
   }
 
-  async update(id: number, dto: UpdateUserRequestDto): Promise<UserResponseDto> {
+  async update(
+    id: number,
+    dto: UpdateUserRequestDto,
+  ): Promise<UserResponseDto> {
     const user = await this.prisma.user.findUnique({ where: { id } });
 
     if (!user) {
@@ -132,9 +135,14 @@ export class UsersService {
     return updatedUser;
   }
 
-  async remove(id: number, currentUserId: number): Promise<{ message: string }> {
+  async remove(
+    id: number,
+    currentUserId: number,
+  ): Promise<{ message: string }> {
     if (id === currentUserId) {
-      throw new BadRequestException('No puedes eliminar tu propia cuenta en sesión');
+      throw new BadRequestException(
+        'No puedes eliminar tu propia cuenta en sesión',
+      );
     }
 
     const user = await this.prisma.user.findUnique({ where: { id } });

@@ -52,14 +52,21 @@ export class ProductsController {
     @Query('reassignToCategoryId') reassignToCategoryId?: string,
   ) {
     const isForce = force === 'true' || force === '1';
-    const reassignId = reassignToCategoryId ? parseInt(reassignToCategoryId, 10) : undefined;
-    return this.productsService.deleteCategory(id, isForce, isNaN(reassignId as number) ? undefined : reassignId);
+    const reassignId = reassignToCategoryId
+      ? parseInt(reassignToCategoryId, 10)
+      : undefined;
+    return this.productsService.deleteCategory(
+      id,
+      isForce,
+      isNaN(reassignId as number) ? undefined : reassignId,
+    );
   }
 
   @Patch('categories/:id')
   updateCategory(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: { isDishCategory?: boolean; isBodega?: boolean; name?: string },
+    @Body()
+    dto: { isDishCategory?: boolean; isBodega?: boolean; name?: string },
   ) {
     return this.productsService.updateCategory(id, dto);
   }

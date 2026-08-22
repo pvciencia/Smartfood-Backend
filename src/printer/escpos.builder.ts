@@ -146,7 +146,9 @@ export class EscPosBuilder {
       const firstLine = col2.substring(0, col2Width);
       const remainder = col2.substring(col2Width);
       this.textLn(`${c1}${firstLine}${c3}`);
-      this.textLn(`${' '.repeat(col1Width)}${remainder.substring(0, col2Width)}`);
+      this.textLn(
+        `${' '.repeat(col1Width)}${remainder.substring(0, col2Width)}`,
+      );
     } else {
       const c2 = col2.padEnd(col2Width);
       this.textLn(`${c1}${c2}${c3}`);

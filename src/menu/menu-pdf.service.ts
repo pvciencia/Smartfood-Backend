@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as path from 'path';
 import * as fs from 'fs';
-// eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-require-imports
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const PDFDocument = require('pdfkit');
 
 interface ProductItem {
@@ -10,6 +10,7 @@ interface ProductItem {
   price: number;
   category?: string;
   isDailySpecial?: boolean;
+  isDailyExtra?: boolean;
   dailyShift?: string;
   dishType?: string | null;
   isSoldOut?: boolean;
@@ -27,6 +28,7 @@ interface MenuData {
   dailySpecials: ProductItem[];
   entries?: ProductItem[];
   mainDishes?: ProductItem[];
+  dailyExtras?: ProductItem[];
   combos?: ProductItem[];
   categorizedMenu: {
     category: string;
@@ -39,9 +41,30 @@ export class MenuPdfService {
   private getBgImagePath(): string | null {
     const candidates = [
       path.join(process.cwd(), 'assets', 'images', 'background-carta.jpg'),
-      path.join(process.cwd(), 'dist', 'assets', 'images', 'background-carta.jpg'),
-      path.join(__dirname, '..', '..', 'assets', 'images', 'background-carta.jpg'),
-      path.join(process.cwd(), '..', 'foodcore-f', 'public', 'images', 'carta', 'background-carta.jpg'),
+      path.join(
+        process.cwd(),
+        'dist',
+        'assets',
+        'images',
+        'background-carta.jpg',
+      ),
+      path.join(
+        __dirname,
+        '..',
+        '..',
+        'assets',
+        'images',
+        'background-carta.jpg',
+      ),
+      path.join(
+        process.cwd(),
+        '..',
+        'foodcore-f',
+        'public',
+        'images',
+        'carta',
+        'background-carta.jpg',
+      ),
     ];
 
     for (const p of candidates) {
@@ -50,7 +73,10 @@ export class MenuPdfService {
     return null;
   }
 
-  async generateMenuPdf(data: MenuData, restaurantName = 'LA CHICHARRONERÍA'): Promise<Buffer> {
+  async generateMenuPdf(
+    data: MenuData,
+    restaurantName = 'LA CHICHARRONERÍA',
+  ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
         size: 'A4',
@@ -79,7 +105,8 @@ export class MenuPdfService {
             height: pageHeight,
           });
           // Contrast dark overlay
-          doc.rect(0, 0, pageWidth, pageHeight)
+          doc
+            .rect(0, 0, pageWidth, pageHeight)
             .fillOpacity(0.78)
             .fill('#09090b');
           doc.restore();
@@ -92,9 +119,15 @@ export class MenuPdfService {
 
         // Decorative border
         doc.save();
-        doc.lineWidth(1.5)
+        doc
+          .lineWidth(1.5)
           .strokeColor('#d97706') // Amber-600
-          .rect(margin - 10, margin - 10, contentWidth + 20, pageHeight - margin * 2 + 20)
+          .rect(
+            margin - 10,
+            margin - 10,
+            contentWidth + 20,
+            pageHeight - margin * 2 + 20,
+          )
           .stroke();
         doc.restore();
       };
@@ -126,16 +159,19 @@ export class MenuPdfService {
       doc.fontSize(12).font('Helvetica-Bold');
       const badgeWidth = doc.widthOfString(badgeText) + 20;
       const badgeX = (pageWidth - badgeWidth) / 2;
-      doc.roundedRect(badgeX, y, badgeWidth, 20, 10)
+      doc
+        .roundedRect(badgeX, y, badgeWidth, 20, 10)
         .fillOpacity(0.2)
         .fill('#f59e0b');
-      doc.fillOpacity(1)
+      doc
+        .fillOpacity(1)
         .fillColor('#fbbf24')
         .text(badgeText, badgeX, y + 4, { width: badgeWidth, align: 'center' });
       y += 28;
 
       // Restaurant Name
-      doc.fontSize(26)
+      doc
+        .fontSize(26)
         .font('Helvetica-Bold')
         .fillColor('#ffffff')
         .text(restaurantName.toUpperCase(), margin, y, {
@@ -145,7 +181,8 @@ export class MenuPdfService {
       y += 30;
 
       // Subtitle / Divider
-      doc.fontSize(13)
+      doc
+        .fontSize(13)
         .font('Helvetica')
         .fillColor('#a1a1aa')
         .text('Carta Oficial & Platos del Día', margin, y, {
@@ -155,7 +192,8 @@ export class MenuPdfService {
       y += 20;
 
       // Amber separator line
-      doc.lineWidth(1)
+      doc
+        .lineWidth(1)
         .strokeColor('#f59e0b')
         .moveTo(margin + 40, y)
         .lineTo(pageWidth - margin - 40, y)
@@ -164,21 +202,26 @@ export class MenuPdfService {
       doc.restore();
 
       // Helper to render a category section
-      const renderCategorySection = (cat: { category: string; items: ProductItem[] }) => {
+      const renderCategorySection = (cat: {
+        category: string;
+        items: ProductItem[];
+      }) => {
         if (!cat.items || cat.items.length === 0) return;
 
         ensureSpace(52);
 
         // Category Header Bar
         doc.save();
-        doc.fontSize(14)
+        doc
+          .fontSize(14)
           .font('Helvetica-Bold')
           .fillColor('#f59e0b')
           .text(cat.category.toUpperCase(), margin, y);
 
         // Category underline
         const textW = doc.widthOfString(cat.category.toUpperCase());
-        doc.lineWidth(0.8)
+        doc
+          .lineWidth(0.8)
           .strokeColor('#71717a')
           .moveTo(margin + textW + 10, y + 9)
           .lineTo(pageWidth - margin, y + 9)
@@ -196,7 +239,13 @@ export class MenuPdfService {
 
           this.renderProductRow(doc, item1, margin, y, colWidth);
           if (item2) {
-            this.renderProductRow(doc, item2, margin + colWidth + 14, y, colWidth);
+            this.renderProductRow(
+              doc,
+              item2,
+              margin + colWidth + 14,
+              y,
+              colWidth,
+            );
           }
 
           y += 26;
@@ -212,10 +261,12 @@ export class MenuPdfService {
 
         // Section Title: COMBOS (Fondo dorado especial)
         doc.save();
-        doc.roundedRect(margin, y, contentWidth, 28, 6)
+        doc
+          .roundedRect(margin, y, contentWidth, 28, 6)
           .fillOpacity(0.25)
           .fill('#d97706');
-        doc.fillOpacity(1)
+        doc
+          .fillOpacity(1)
           .fillColor('#fbbf24')
           .fontSize(15)
           .font('Helvetica-Bold')
@@ -232,7 +283,8 @@ export class MenuPdfService {
         // Subheaders for Combos
         ensureSpace(24);
         doc.save();
-        doc.fontSize(13)
+        doc
+          .fontSize(13)
           .font('Helvetica-Bold')
           .fillColor('#f59e0b')
           .text('COMBO / PRECIO', leftColX, y)
@@ -247,24 +299,39 @@ export class MenuPdfService {
 
           // Left Column: Combo Name & Price
           const comboTitle = combo.name.toUpperCase();
-          const priceStr = combo.isSoldOut ? 'AGOTADO' : `S/ ${(Number(combo.price) || 0).toFixed(2)}`;
+          const priceStr = combo.isSoldOut
+            ? 'AGOTADO'
+            : `S/ ${(Number(combo.price) || 0).toFixed(2)}`;
 
-          doc.fontSize(12.5)
+          doc
+            .fontSize(12.5)
             .font('Helvetica-Bold')
             .fillColor(combo.isSoldOut ? '#71717a' : '#ffffff')
-            .text(comboTitle, leftColX, y + 2, { width: leftColWidth - 80, ellipsis: true, lineBreak: false });
+            .text(comboTitle, leftColX, y + 2, {
+              width: leftColWidth - 80,
+              ellipsis: true,
+              lineBreak: false,
+            });
 
-          doc.fontSize(12.5)
+          doc
+            .fontSize(12.5)
             .font('Helvetica-Bold')
             .fillColor(combo.isSoldOut ? '#ef4444' : '#fbbf24')
-            .text(priceStr, leftColX + leftColWidth - 78, y + 2, { width: 78, align: 'right' });
+            .text(priceStr, leftColX + leftColWidth - 78, y + 2, {
+              width: 78,
+              align: 'right',
+            });
 
           // Right Column: Content description
           const desc = combo.comboDescription || combo.name;
-          doc.fontSize(12)
+          doc
+            .fontSize(12)
             .font('Helvetica')
             .fillColor(combo.isSoldOut ? '#71717a' : '#d4d4d8')
-            .text(desc, rightColX, y + 2, { width: rightColWidth, ellipsis: true });
+            .text(desc, rightColX, y + 2, {
+              width: rightColWidth,
+              ellipsis: true,
+            });
 
           doc.restore();
 
@@ -281,17 +348,35 @@ export class MenuPdfService {
           .normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '')
           .trim()
-          .includes('chicharron')
+          .includes('chicharron'),
       );
       for (const cat of chicharronesCategories) {
         renderCategorySection(cat);
       }
 
-      // 3. SECTION: MENÚ DEL DÍA (Entradas y Platos de Fondo con Precio General)
+      // 3. SECTION: MENÚ DEL DÍA (Entradas y Platos de Fondo con Precio General y Extras)
       const menuPrice = data.dailyMenuPrice || 15.0;
-      const entries = data.entries || data.dailySpecials?.filter((p) => p.dishType === 'ENTRADA') || [];
-      const mainDishes = data.mainDishes || data.dailySpecials?.filter((p) => p.dishType === 'FONDO' || (!p.dishType && p.isDailySpecial)) || [];
-      const hasMenuSpecials = entries.length > 0 || mainDishes.length > 0 || (data.dailySpecials && data.dailySpecials.length > 0);
+      const entries =
+        data.entries ||
+        data.dailySpecials?.filter((p) => p.dishType === 'ENTRADA') ||
+        [];
+      const mainDishes =
+        data.mainDishes ||
+        data.dailySpecials?.filter(
+          (p) =>
+            !p.isDailyExtra &&
+            (p.dishType === 'FONDO' || (!p.dishType && p.isDailySpecial)),
+        ) ||
+        [];
+      const dailyExtras =
+        data.dailyExtras ||
+        data.dailySpecials?.filter((p) => p.isDailyExtra) ||
+        [];
+      const hasMenuSpecials =
+        entries.length > 0 ||
+        mainDishes.length > 0 ||
+        dailyExtras.length > 0 ||
+        (data.dailySpecials && data.dailySpecials.length > 0);
 
       if (hasMenuSpecials) {
         ensureSpace(70);
@@ -302,14 +387,21 @@ export class MenuPdfService {
 
         // Section Title: MENÚ – ALMUERZO: S/ {price} or MENÚ – CENA: S/ {price}
         doc.save();
-        doc.roundedRect(margin, y, contentWidth, 28, 6)
+        doc
+          .roundedRect(margin, y, contentWidth, 28, 6)
           .fillOpacity(0.25)
           .fill('#d97706');
-        doc.fillOpacity(1)
+        doc
+          .fillOpacity(1)
           .fillColor('#fbbf24')
           .fontSize(15)
           .font('Helvetica-Bold')
-          .text(`MENÚ – ${shiftName}: S/ ${menuPrice.toFixed(2)}`, margin + 10, y + 6, { width: contentWidth - 20 });
+          .text(
+            `MENÚ – ${shiftName}: S/ ${menuPrice.toFixed(2)}`,
+            margin + 10,
+            y + 6,
+            { width: contentWidth - 20 },
+          );
         y += 34;
         doc.restore();
 
@@ -317,35 +409,70 @@ export class MenuPdfService {
         const leftColX = margin;
         const rightColX = margin + colWidth + 14;
 
-        // Subheaders for Entradas & Platos del Día
-        ensureSpace(24);
-        doc.save();
-        doc.fontSize(13)
-          .font('Helvetica-Bold')
-          .fillColor('#f59e0b')
-          .text('ENTRADAS', leftColX, y)
-          .text('PLATOS DEL DÍA', rightColX, y);
-        y += 20;
-        doc.restore();
+        if (entries.length > 0 || mainDishes.length > 0) {
+          // Subheaders for Entradas & Platos del Día
+          ensureSpace(24);
+          doc.save();
+          doc
+            .fontSize(13)
+            .font('Helvetica-Bold')
+            .fillColor('#f59e0b')
+            .text('ENTRADAS', leftColX, y)
+            .text('PLATOS DEL DÍA', rightColX, y);
+          y += 20;
+          doc.restore();
 
-        const maxRows = Math.max(entries.length, mainDishes.length);
-        for (let i = 0; i < maxRows; i++) {
-          ensureSpace(28);
+          const maxRows = Math.max(entries.length, mainDishes.length);
+          for (let i = 0; i < maxRows; i++) {
+            ensureSpace(28);
 
-          const entryItem = entries[i];
-          const mainItem = mainDishes[i];
+            const entryItem = entries[i];
+            const mainItem = mainDishes[i];
 
-          if (entryItem) {
-            this.renderDailyMenuItem(doc, entryItem, leftColX, y, colWidth);
+            if (entryItem) {
+              this.renderDailyMenuItem(doc, entryItem, leftColX, y, colWidth);
+            }
+            if (mainItem) {
+              this.renderDailyMenuItem(doc, mainItem, rightColX, y, colWidth);
+            }
+
+            y += 26;
           }
-          if (mainItem) {
-            this.renderDailyMenuItem(doc, mainItem, rightColX, y, colWidth);
-          }
 
-          y += 26;
+          y += 6;
         }
 
-        y += 14;
+        // Subcategory: Extra (No incluye entrada) - Precio fijo S/ 15.00
+        if (dailyExtras.length > 0) {
+          ensureSpace(34);
+          doc.save();
+          doc
+            .fontSize(13)
+            .font('Helvetica-Bold')
+            .fillColor('#f59e0b')
+            .text('EXTRA (NO INCLUYE ENTRADA): S/ 15.00', leftColX, y);
+          y += 20;
+          doc.restore();
+
+          for (let i = 0; i < dailyExtras.length; i += 2) {
+            ensureSpace(28);
+            const extraLeft = dailyExtras[i];
+            const extraRight = dailyExtras[i + 1];
+
+            if (extraLeft) {
+              this.renderDailyMenuItem(doc, extraLeft, leftColX, y, colWidth);
+            }
+            if (extraRight) {
+              this.renderDailyMenuItem(doc, extraRight, rightColX, y, colWidth);
+            }
+
+            y += 26;
+          }
+
+          y += 6;
+        }
+
+        y += 8;
       }
 
       // 4+. SECTION: CATEGORÍAS RESTANTES (Jugos, Bebidas, Desayuno, Sandwich, Complementos, etc.)
@@ -356,7 +483,7 @@ export class MenuPdfService {
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .trim()
-            .includes('chicharron')
+            .includes('chicharron'),
       );
       for (const cat of otherCategories) {
         renderCategorySection(cat);
@@ -370,27 +497,33 @@ export class MenuPdfService {
         // Footer Bar
         const footerY = pageHeight - margin - 6;
         doc.save();
-        doc.lineWidth(0.5)
+        doc
+          .lineWidth(0.5)
           .strokeColor('#3f3f46')
           .moveTo(margin, footerY - 6)
           .lineTo(pageWidth - margin, footerY - 6)
           .stroke();
 
-        doc.fontSize(11.5)
+        doc
+          .fontSize(11.5)
           .font('Helvetica')
           .fillColor('#71717a')
-          .text('Precios en Nuevos Soles (S/). Impuestos incluidos.', margin, footerY, {
-            width: contentWidth,
-            align: 'left',
-            lineBreak: false,
-          });
+          .text(
+            'Precios en Nuevos Soles (S/). Impuestos incluidos.',
+            margin,
+            footerY,
+            {
+              width: contentWidth,
+              align: 'left',
+              lineBreak: false,
+            },
+          );
 
-        doc.text(
-          `Página ${i + 1} de ${range.count}`,
-          margin,
-          footerY,
-          { width: contentWidth, align: 'right', lineBreak: false },
-        );
+        doc.text(`Página ${i + 1} de ${range.count}`, margin, footerY, {
+          width: contentWidth,
+          align: 'right',
+          lineBreak: false,
+        });
         doc.restore();
       }
 
@@ -408,7 +541,8 @@ export class MenuPdfService {
     doc.save();
 
     // Name directly without any star symbol or glitch character
-    doc.fontSize(12.5)
+    doc
+      .fontSize(12.5)
       .font('Helvetica-Bold')
       .fillColor(item.isSoldOut ? '#71717a' : '#f4f4f5')
       .text(item.name, x, y + 2, {
@@ -419,7 +553,8 @@ export class MenuPdfService {
 
     // Sold Out badge if sold out (no individual price is rendered for daily specials)
     if (item.isSoldOut) {
-      doc.fontSize(11.5)
+      doc
+        .fontSize(11.5)
         .font('Helvetica-Bold')
         .fillColor('#ef4444')
         .text('AGOTADO', x + width - 72, y + 2.5, {
@@ -440,7 +575,8 @@ export class MenuPdfService {
   ) {
     doc.save();
     // Name
-    doc.fontSize(12.5)
+    doc
+      .fontSize(12.5)
       .font('Helvetica')
       .fillColor(item.isSoldOut ? '#71717a' : '#e4e4e7')
       .text(item.name, x, y + 2, {
@@ -450,8 +586,11 @@ export class MenuPdfService {
       });
 
     // Price
-    const priceText = item.isSoldOut ? 'AGOTADO' : `S/ ${(Number(item.price) || 0).toFixed(2)}`;
-    doc.fontSize(12.5)
+    const priceText = item.isSoldOut
+      ? 'AGOTADO'
+      : `S/ ${(Number(item.price) || 0).toFixed(2)}`;
+    doc
+      .fontSize(12.5)
       .font('Helvetica-Bold')
       .fillColor(item.isSoldOut ? '#ef4444' : '#fbbf24')
       .text(priceText, x + width - 78, y + 2, {
@@ -462,5 +601,3 @@ export class MenuPdfService {
     doc.restore();
   }
 }
-
-

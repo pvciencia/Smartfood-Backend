@@ -41,8 +41,14 @@ export class StoreController {
     @Query('reassignToCategoryId') reassignToCategoryId?: string,
   ) {
     const isForce = force === 'true' || force === '1';
-    const reassignId = reassignToCategoryId ? parseInt(reassignToCategoryId, 10) : undefined;
-    return this.storeService.deleteCategory(id, isForce, isNaN(reassignId as number) ? undefined : reassignId);
+    const reassignId = reassignToCategoryId
+      ? parseInt(reassignToCategoryId, 10)
+      : undefined;
+    return this.storeService.deleteCategory(
+      id,
+      isForce,
+      isNaN(reassignId as number) ? undefined : reassignId,
+    );
   }
 
   @Patch('categories/:id')
@@ -61,10 +67,7 @@ export class StoreController {
   }
 
   @Post('supplies')
-  createSupply(
-    @Body() dto: CreateSupplyDto,
-    @GetUser('id') userId: number,
-  ) {
+  createSupply(@Body() dto: CreateSupplyDto, @GetUser('id') userId: number) {
     return this.storeService.createSupply(dto, userId);
   }
 

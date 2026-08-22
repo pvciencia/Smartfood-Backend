@@ -61,7 +61,8 @@ export class BoxService {
     if (method && method.toUpperCase() !== 'TODOS') {
       let mappedMethod: PaymentMethod | undefined;
       const upper = method.toUpperCase();
-      if (upper === 'EFECTIVO' || upper === 'CASH') mappedMethod = PaymentMethod.CASH;
+      if (upper === 'EFECTIVO' || upper === 'CASH')
+        mappedMethod = PaymentMethod.CASH;
       else if (upper === 'YAPE') mappedMethod = PaymentMethod.YAPE;
       else if (upper === 'PLIN') mappedMethod = PaymentMethod.PLIN;
 
@@ -74,10 +75,19 @@ export class BoxService {
       where,
       include: {
         table: { include: { floor: true } },
-        waiter: { select: { id: true, firstName: true, lastName: true, email: true } },
+        waiter: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
         payments: {
           include: {
-            cashier: { select: { id: true, firstName: true, lastName: true, email: true } },
+            cashier: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
           },
           orderBy: { id: 'asc' },
         },
@@ -99,17 +109,18 @@ export class BoxService {
     const tableMap = new Map(combinedTables.map((t) => [t.id, t.label]));
 
     return orders.map((o) => {
-      const waiterName = [o.waiter.firstName, o.waiter.lastName]
-        .filter(Boolean)
-        .join(' ')
-        .trim() || o.waiter.email;
+      const waiterName =
+        [o.waiter.firstName, o.waiter.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .trim() || o.waiter.email;
 
       const firstCashier = o.payments?.[0]?.cashier;
       const cashierName = firstCashier
-        ? ([firstCashier.firstName, firstCashier.lastName]
+        ? [firstCashier.firstName, firstCashier.lastName]
             .filter(Boolean)
             .join(' ')
-            .trim() || firstCashier.email)
+            .trim() || firstCashier.email
         : 'Cajero';
 
       let displayTableLabel = o.table.label;
@@ -124,7 +135,10 @@ export class BoxService {
 
       const mappedPayments = (o.payments || []).map((p) => {
         const pCashier = p.cashier
-          ? [p.cashier.firstName, p.cashier.lastName].filter(Boolean).join(' ').trim() || p.cashier.email
+          ? [p.cashier.firstName, p.cashier.lastName]
+              .filter(Boolean)
+              .join(' ')
+              .trim() || p.cashier.email
           : 'Cajero';
         return {
           id: p.id,
@@ -133,7 +147,10 @@ export class BoxService {
           securityCode: p.securityCode,
           operationDate: (p as any).operationDate,
           amount: Number(p.amount),
-          receivedAmount: p.receivedAmount != null ? Number(p.receivedAmount) : Number(p.amount),
+          receivedAmount:
+            p.receivedAmount != null
+              ? Number(p.receivedAmount)
+              : Number(p.amount),
           changeAmount: p.changeAmount != null ? Number(p.changeAmount) : 0,
           cashierName: pCashier,
           paidAt: p.paidAt,
@@ -173,10 +190,19 @@ export class BoxService {
       where: { id },
       include: {
         table: { include: { floor: true } },
-        waiter: { select: { id: true, firstName: true, lastName: true, email: true } },
+        waiter: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
         payments: {
           include: {
-            cashier: { select: { id: true, firstName: true, lastName: true, email: true } },
+            cashier: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
           },
           orderBy: { id: 'asc' },
         },
@@ -188,14 +214,18 @@ export class BoxService {
       throw new NotFoundException('Comanda cerrada no encontrada');
     }
 
-    const waiterName = [order.waiter.firstName, order.waiter.lastName]
-      .filter(Boolean)
-      .join(' ')
-      .trim() || order.waiter.email;
+    const waiterName =
+      [order.waiter.firstName, order.waiter.lastName]
+        .filter(Boolean)
+        .join(' ')
+        .trim() || order.waiter.email;
 
     const mappedPayments = (order.payments || []).map((p) => {
       const pCashier = p.cashier
-        ? [p.cashier.firstName, p.cashier.lastName].filter(Boolean).join(' ').trim() || p.cashier.email
+        ? [p.cashier.firstName, p.cashier.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || p.cashier.email
         : 'Cajero';
       return {
         id: p.id,
@@ -204,8 +234,10 @@ export class BoxService {
         securityCode: p.securityCode,
         operationDate: (p as any).operationDate,
         amount: Number(p.amount),
-        receivedAmount: p.receivedAmount != null ? Number(p.receivedAmount) : undefined,
-        changeAmount: p.changeAmount != null ? Number(p.changeAmount) : undefined,
+        receivedAmount:
+          p.receivedAmount != null ? Number(p.receivedAmount) : undefined,
+        changeAmount:
+          p.changeAmount != null ? Number(p.changeAmount) : undefined,
         cashierName: pCashier,
         paidAt: p.paidAt,
       };
@@ -247,10 +279,19 @@ export class BoxService {
       },
       include: {
         table: { include: { floor: true } },
-        waiter: { select: { id: true, firstName: true, lastName: true, email: true } },
+        waiter: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
         payments: {
           include: {
-            cashier: { select: { id: true, firstName: true, lastName: true, email: true } },
+            cashier: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
           },
           orderBy: { id: 'asc' },
         },
@@ -277,8 +318,10 @@ export class BoxService {
         floorName: o.table.floor?.name || 'Piso',
         waiterId: o.waiterId,
         waiterName:
-          [o.waiter.firstName, o.waiter.lastName].filter(Boolean).join(' ').trim() ||
-          o.waiter.email,
+          [o.waiter.firstName, o.waiter.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || o.waiter.email,
         totalAmount: Number(o.totalAmount),
         openedAt: o.openedAt,
         closedAt: o.closedAt,
@@ -287,15 +330,19 @@ export class BoxService {
           id: p.id,
           method: p.method,
           amount: Number(p.amount),
-          receivedAmount: p.receivedAmount != null ? Number(p.receivedAmount) : undefined,
-          changeAmount: p.changeAmount != null ? Number(p.changeAmount) : undefined,
+          receivedAmount:
+            p.receivedAmount != null ? Number(p.receivedAmount) : undefined,
+          changeAmount:
+            p.changeAmount != null ? Number(p.changeAmount) : undefined,
           reference: p.reference,
           securityCode: p.securityCode,
           operationDate: p.operationDate,
           paidAt: p.paidAt,
           cashierName: p.cashier
-            ? [p.cashier.firstName, p.cashier.lastName].filter(Boolean).join(' ').trim() ||
-              p.cashier.email
+            ? [p.cashier.firstName, p.cashier.lastName]
+                .filter(Boolean)
+                .join(' ')
+                .trim() || p.cashier.email
             : 'Cajero',
         })),
         lines: o.lines.map((l) => ({
@@ -356,14 +403,19 @@ export class BoxService {
     timeZone: 'America/Lima',
   })
   async handleMidnightCronReset() {
-    this.logger.log('⏰ Ejecutando vaciado y archivado diario de caja (00:00 Medianoche)...');
+    this.logger.log(
+      '⏰ Ejecutando vaciado y archivado diario de caja (00:00 Medianoche)...',
+    );
     try {
       const res = await this.archiveAndResetBox('CRON_MIDNIGHT');
       this.logger.log(
         `✅ Vaciado automático de medianoche completado: ${res.archivedOrdersCount} comandas archivadas (S/ ${res.totalRevenueArchived}).`,
       );
     } catch (error) {
-      this.logger.error('❌ Error en el vaciado automático de medianoche:', error);
+      this.logger.error(
+        '❌ Error en el vaciado automático de medianoche:',
+        error,
+      );
     }
   }
 

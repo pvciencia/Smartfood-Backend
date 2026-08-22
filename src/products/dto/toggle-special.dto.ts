@@ -8,4 +8,8 @@ export class ToggleSpecialDto {
   @IsOptional()
   @IsEnum(DailyShift)
   dailyShift?: DailyShift;
+
+  @IsOptional()
+  @IsBoolean()
+  isDailyExtra?: boolean;
 }

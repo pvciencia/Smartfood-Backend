@@ -38,9 +38,10 @@ export class MenuController {
       'Content-Type': 'application/pdf',
       'Content-Disposition': 'inline; filename="carta-lachicharroneria.pdf"',
       'Content-Length': buffer.length.toString(),
-      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0',
-      'Pragma': 'no-cache',
-      'Expires': '0',
+      'Cache-Control':
+        'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0',
+      Pragma: 'no-cache',
+      Expires: '0',
       'Surrogate-Control': 'no-store',
       'CDN-Cache-Control': 'no-store',
       'Vercel-CDN-Cache-Control': 'no-store',
@@ -48,5 +49,3 @@ export class MenuController {
     res.end(buffer);
   }
 }
-
-

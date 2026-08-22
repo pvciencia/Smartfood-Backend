@@ -50,7 +50,9 @@ export class TablesService {
   // Combine Tables
   async combineTables(dto: CombineTablesDto, userId: number) {
     if (dto.mainTableId === dto.joinedTableId) {
-      throw new BadRequestException('No se puede combinar una mesa consigo misma');
+      throw new BadRequestException(
+        'No se puede combinar una mesa consigo misma',
+      );
     }
 
     const [mainTable, joinedTable] = await Promise.all([
@@ -95,7 +97,11 @@ export class TablesService {
       });
     } else {
       const combined = Array.from(
-        new Set([...(activeOrder.combinedTableIds || []), mainTable.id, joinedTable.id]),
+        new Set([
+          ...(activeOrder.combinedTableIds || []),
+          mainTable.id,
+          joinedTable.id,
+        ]),
       );
       await this.prisma.order.update({
         where: { id: activeOrder.id },
@@ -185,23 +191,26 @@ export class TablesService {
 
   // Get Table History (Independiente per table, showing shared orders if combined)
   async getTableHistory(tableId: number, period: string = 'today') {
-    const table = await this.prisma.table.findUnique({ where: { id: tableId } });
+    const table = await this.prisma.table.findUnique({
+      where: { id: tableId },
+    });
     if (!table) {
       throw new NotFoundException('Mesa no encontrada');
     }
 
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfToday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+    );
     const startOfYesterday = new Date(startOfToday.getTime() - 86400000);
     const sevenDaysAgo = new Date(startOfToday.getTime() - 6 * 86400000);
 
     const where: any = {
       status: OrderStatus.CLOSED,
       isArchived: false,
-      OR: [
-        { tableId },
-        { combinedTableIds: { has: tableId } },
-      ],
+      OR: [{ tableId }, { combinedTableIds: { has: tableId } }],
     };
 
     if (period === 'today') {
@@ -216,10 +225,19 @@ export class TablesService {
       where,
       include: {
         table: { select: { id: true, label: true } },
-        waiter: { select: { id: true, firstName: true, lastName: true, email: true } },
+        waiter: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
         payments: {
           include: {
-            cashier: { select: { id: true, firstName: true, lastName: true, email: true } },
+            cashier: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
           },
           orderBy: { id: 'asc' },
         },
@@ -246,11 +264,17 @@ export class TablesService {
 
     return closedOrders.map((o) => {
       const waiterName = o.waiter
-        ? [o.waiter.firstName, o.waiter.lastName].filter(Boolean).join(' ').trim() || o.waiter.email
+        ? [o.waiter.firstName, o.waiter.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || o.waiter.email
         : 'Garzón';
       const firstCashier = o.payments?.[0]?.cashier;
       const cashierName = firstCashier
-        ? [firstCashier.firstName, firstCashier.lastName].filter(Boolean).join(' ').trim() || firstCashier.email
+        ? [firstCashier.firstName, firstCashier.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || firstCashier.email
         : 'Cajero';
 
       const isGrouped = o.combinedTableIds && o.combinedTableIds.length > 1;
@@ -267,13 +291,18 @@ export class TablesService {
 
       const mappedPayments = (o.payments || []).map((p) => {
         const pCashier = p.cashier
-          ? [p.cashier.firstName, p.cashier.lastName].filter(Boolean).join(' ').trim() || p.cashier.email
+          ? [p.cashier.firstName, p.cashier.lastName]
+              .filter(Boolean)
+              .join(' ')
+              .trim() || p.cashier.email
           : 'Cajero';
         return {
           id: p.id,
           method: p.method,
           amount: Number(p.amount),
-          receivedAmount: p.receivedAmount ? Number(p.receivedAmount) : undefined,
+          receivedAmount: p.receivedAmount
+            ? Number(p.receivedAmount)
+            : undefined,
           changeAmount: p.changeAmount ? Number(p.changeAmount) : undefined,
           reference: p.reference,
           securityCode: p.securityCode,
@@ -324,7 +353,12 @@ export class TablesService {
           where: { status: OrderStatus.OPEN },
           include: {
             waiter: {
-              select: { id: true, firstName: true, lastName: true, email: true },
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
             },
             rounds: {
               include: { lines: true },
@@ -579,7 +613,9 @@ export class TablesService {
 
     // Save any draft lines passed in payload if order has no lines
     if (dto.lines && dto.lines.length > 0 && activeOrder.lines.length === 0) {
-      const defaultProduct = await this.prisma.product.findFirst({ select: { id: true } });
+      const defaultProduct = await this.prisma.product.findFirst({
+        select: { id: true },
+      });
       const defaultPid = defaultProduct?.id || 1;
 
       for (const line of dto.lines) {
@@ -627,7 +663,8 @@ export class TablesService {
 
     const helperMapMethod = (method: any): PaymentMethod => {
       const upperMethod = String(method || '').toUpperCase();
-      if (upperMethod === 'EFECTIVO' || upperMethod === 'CASH') return PaymentMethod.CASH;
+      if (upperMethod === 'EFECTIVO' || upperMethod === 'CASH')
+        return PaymentMethod.CASH;
       if (upperMethod === 'YAPE') return PaymentMethod.YAPE;
       if (upperMethod === 'PLIN') return PaymentMethod.PLIN;
       return PaymentMethod.CASH;
@@ -644,8 +681,10 @@ export class TablesService {
             orderId: activeOrder.id,
             method: helperMapMethod(p.method),
             amount: pAmount,
-            receivedAmount: p.receivedAmount != null ? Number(p.receivedAmount) : undefined,
-            changeAmount: p.changeAmount != null ? Number(p.changeAmount) : undefined,
+            receivedAmount:
+              p.receivedAmount != null ? Number(p.receivedAmount) : undefined,
+            changeAmount:
+              p.changeAmount != null ? Number(p.changeAmount) : undefined,
             reference: p.reference,
             securityCode: p.securityCode,
             operationDate: p.operationDate,
@@ -664,8 +703,10 @@ export class TablesService {
           orderId: activeOrder.id,
           method: mappedMethod,
           amount: finalTotal,
-          receivedAmount: dto.receivedAmount != null ? Number(dto.receivedAmount) : undefined,
-          changeAmount: dto.changeAmount != null ? Number(dto.changeAmount) : undefined,
+          receivedAmount:
+            dto.receivedAmount != null ? Number(dto.receivedAmount) : undefined,
+          changeAmount:
+            dto.changeAmount != null ? Number(dto.changeAmount) : undefined,
           reference: dto.reference,
           securityCode: dto.securityCode,
           operationDate: dto.operationDate,

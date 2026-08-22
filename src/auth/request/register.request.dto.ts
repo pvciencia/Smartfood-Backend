@@ -1,4 +1,11 @@
-import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MinLength,
+} from 'class-validator';
 
 export enum RoleEnum {
   USER = 'USER',
@@ -27,4 +34,3 @@ export class RegisterRequestDto {
   @IsOptional()
   role?: RoleEnum;
 }
-
