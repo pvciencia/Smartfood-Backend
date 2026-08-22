@@ -265,14 +265,16 @@ function sendToPrinter(rawBuffer, customIp, customPort) {
 
     socket.connect(targetPort, targetIp, () => {
       socket.write(rawBuffer, () => {
-        socket.end();
-        isFinished = true;
-        resolve({
-          success: true,
-          message: `Ticket enviado a la impresora ${targetIp}:${targetPort} con éxito.`,
-          printerIp: targetIp,
-          printerPort: targetPort,
-        });
+        setTimeout(() => {
+          socket.end();
+          isFinished = true;
+          resolve({
+            success: true,
+            message: `Ticket enviado a la impresora ${targetIp}:${targetPort} con éxito.`,
+            printerIp: targetIp,
+            printerPort: targetPort,
+          });
+        }, 300);
       });
     });
 
