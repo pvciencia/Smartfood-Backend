@@ -248,12 +248,11 @@ export class PrinterService {
       .textLn('LA CHICHARRONERIA')
       .size(1, 1)
       .bold(false)
-      .textLn('COMPROBANTE DE PAGO')
+      .textLn('NOTA DE VENTA')
       .doubleSeparator()
       .align('left')
       .row2Col('Mesa:', dto.tableLabel, true)
       .row2Col('Atendido por:', dto.waiterName)
-      .row2Col('Cajero:', dto.cashierName)
       .row2Col('Fecha / Hora:', `${dateStr} ${timeStr}`)
       .doubleSeparator()
       .align('center')
@@ -350,3 +349,4 @@ export class PrinterService {
     return this.sendRaw(builder.toBuffer());
   }
 }
+

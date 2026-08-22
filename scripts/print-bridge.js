@@ -136,14 +136,13 @@ function buildTicketBuffer(data) {
 
   // 1. Encabezado
   esc.align('center').size(1, 2).bold(true).text('LA CHICHARRONERIA').feed(1);
-  esc.size(1, 1).bold(false).text('COMPROBANTE DE PAGO').feed(1);
+  esc.size(1, 1).bold(false).text('NOTA DE VENTA').feed(1);
   esc.line('=');
 
   // 2. Datos de atención
   esc.align('left');
   esc.twoCol('Mesa:', data.tableLabel || 'N/A');
   esc.twoCol('Atendido por:', data.waiterName || 'Mozo');
-  esc.twoCol('Cajero:', data.cashierName || 'Caja');
   esc.twoCol('Fecha / Hora:', `${dateStr} ${timeStr}`);
   esc.line('=');
 
@@ -343,3 +342,4 @@ server.listen(HTTP_PORT, () => {
   }
   console.log('======================================================\n');
 });
+
