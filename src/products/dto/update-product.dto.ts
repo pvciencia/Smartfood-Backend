@@ -57,6 +57,10 @@ export class UpdateProductDto {
   @IsOptional()
   @IsBoolean()
   isHidden?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isCombo?: boolean;
 }
 
 
