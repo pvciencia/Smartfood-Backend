@@ -14,7 +14,7 @@ let prisma: PrismaClient;
 if (isAccelerate) {
   prisma = new PrismaClient({
     accelerateUrl: connectionString,
-  } as any);
+  });
 } else {
   const isLocal =
     !connectionString ||
