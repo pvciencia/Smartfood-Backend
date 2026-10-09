@@ -1,0 +1,276 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum TableStatus {
+  FREE
+  OCCUPIED
+  KITCHEN
+}
+
+enum DailyShift {
+  LUNCH
+  DINNER
+  BOTH
+}
+
+enum DishType {
+  ENTRADA
+  FONDO
+}
+
+enum OrderStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  YAPE
+  PLIN
+}
+
+enum MovementType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+model StoreSetting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id              Int              @id @default(autoincrement())
+  email           String           @unique
+  password        String
+  firstName       String?
+  lastName        String?
+  refreshToken    String?
+  role            Role             @default(USER)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  orders          Order[]          @relation("OrderWaiter")
+  payments        Payment[]        @relation("PaymentCashier")
+  supplyMovements SupplyMovement[] @relation("MovementUser")
+}
+
+model Floor {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tables    Table[]
+}
+
+model Table {
+  id            Int         @id @default(autoincrement())
+  label         String
+  floorId       Int
+  floor         Floor       @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  status        TableStatus @default(FREE)
+  parentTableId Int?
+  parentTable   Table?      @relation("JoinedTables", fields: [parentTableId], references: [id], onDelete: SetNull)
+  joinedTables  Table[]     @relation("JoinedTables")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  orders        Order[]
+
+  @@unique([label, floorId])
+  @@index([floorId])
+  @@index([parentTableId])
+}
+
+model ProductCategory {
+  id             Int       @id @default(autoincrement())
+  name           String    @unique
+  isDishCategory Boolean   @default(false)
+  isBodega       Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  products  Product[]
+}
+
+model Product {
+  id             Int             @id @default(autoincrement())
+  name           String
+  price          Decimal         @db.Decimal(10, 2)
+  categoryId     Int
+  category       ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  isDailySpecial Boolean         @default(false)
+  isDailyExtra   Boolean         @default(false)
+  dailyShift     DailyShift?
+  dishType       DishType?
+  stock          Int?            @default(0)
+  isSoldOut      Boolean         @default(false)
+  isHidden       Boolean         @default(false)
+  isAvailable    Boolean         @default(true)
+  isCombo        Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  orderLines     OrderLine[]
+  comboItems     ComboItem[]     @relation("ComboParent")
+  parentCombos   ComboItem[]     @relation("ComboProduct")
+
+  @@index([categoryId])
+}
+
+model ComboItem {
+  id        Int     @id @default(autoincrement())
+  comboId   Int
+  combo     Product @relation("ComboParent", fields: [comboId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product @relation("ComboProduct", fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int     @default(1)
+
+  @@index([comboId])
+  @@index([productId])
+}
+
+model Order {
+  id               Int         @id @default(autoincrement())
+  tableId          Int
+  table            Table       @relation(fields: [tableId], references: [id], onDelete: Restrict)
+  waiterId         Int
+  waiter           User        @relation("OrderWaiter", fields: [waiterId], references: [id], onDelete: Restrict)
+  status           OrderStatus @default(OPEN)
+  isArchived       Boolean     @default(false)
+  archivedAt       DateTime?
+  totalAmount      Decimal     @default(0) @db.Decimal(10, 2)
+  combinedTableIds Int[]       @default([])
+  openedAt         DateTime    @default(now())
+  closedAt         DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  rounds           OrderRound[]
+  lines            OrderLine[]
+  payments         Payment[]
+
+  @@index([tableId])
+  @@index([waiterId])
+  @@index([status])
+  @@index([isArchived])
+}
+
+model OrderRound {
+  id         Int        @id @default(autoincrement())
+  orderId    Int
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  roundNum   Int
+  comandaNum Int
+  sentAt     DateTime   @default(now())
+
+  lines      OrderLine[]
+
+  @@index([orderId])
+}
+
+model OrderLine {
+  id          Int         @id @default(autoincrement())
+  orderId     Int
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  roundId     Int?
+  round       OrderRound? @relation(fields: [roundId], references: [id], onDelete: SetNull)
+  productId   Int
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName String
+  unitPrice   Decimal     @db.Decimal(10, 2)
+  quantity    Int
+  notes       String?
+  subtotal    Decimal     @db.Decimal(10, 2)
+  createdAt   DateTime    @default(now())
+
+  @@index([orderId])
+  @@index([roundId])
+}
+
+model Payment {
+  id             Int           @id @default(autoincrement())
+  orderId        Int
+  order          Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  method         PaymentMethod
+  amount         Decimal       @db.Decimal(10, 2)
+  receivedAmount Decimal?      @db.Decimal(10, 2)
+  changeAmount   Decimal?      @db.Decimal(10, 2)
+  reference      String?
+  securityCode   String?
+  operationDate  String?
+  comprobanteUrl String?
+  cashierId      Int
+  cashier        User          @relation("PaymentCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  paidAt         DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+
+  @@index([orderId])
+}
+
+model SupplyCategory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  supplies  Supply[]
+}
+
+model Supply {
+  id          Int            @id @default(autoincrement())
+  name        String
+  unit        String
+  categoryId  Int
+  category    SupplyCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  stock       Decimal        @default(0) @db.Decimal(10, 2)
+  minStock    Decimal        @default(3) @db.Decimal(10, 2)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  movements   SupplyMovement[]
+
+  @@index([categoryId])
+}
+
+model SupplyMovement {
+  id          Int          @id @default(autoincrement())
+  supplyId    Int
+  supply      Supply       @relation(fields: [supplyId], references: [id], onDelete: Cascade)
+  type        MovementType
+  quantity    Decimal      @db.Decimal(10, 2)
+  notes       String?
+  createdById Int
+  createdBy   User         @relation("MovementUser", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime     @default(now())
+
+  @@index([supplyId])
+}
+
+model BoxArchive {
+  id                Int      @id @default(autoincrement())
+  resetType         String   @default("MANUAL") // "MANUAL" | "CRON_MIDNIGHT"
+  totalRevenue      Decimal  @default(0) @db.Decimal(10, 2)
+  cashTotal         Decimal  @default(0) @db.Decimal(10, 2)
+  yapeTotal         Decimal  @default(0) @db.Decimal(10, 2)
+  plinTotal         Decimal  @default(0) @db.Decimal(10, 2)
+  digitalTotal      Decimal  @default(0) @db.Decimal(10, 2)
+  totalClosedOrders Int      @default(0)
+  snapshotData      Json
+  createdAt         DateTime @default(now())
+}
