@@ -155,7 +155,7 @@ function buildComandaBuffer(data) {
 
   // 3. Pie de comanda
   esc.line('-');
-  esc.align('center').bold(true).text('FOODCORE POS - COCINA').feed(1);
+  esc.align('center').bold(true).text('SMARTFOOD POS - COCINA').feed(1);
   esc.cut();
 
   return esc.getBuffer();
@@ -170,7 +170,7 @@ function buildTicketBuffer(data) {
   const methodStr = (data.payment?.method || 'EFECTIVO').toUpperCase();
 
   // 1. Encabezado
-  esc.bold(true).align('center').size(1, 2).text('LA CHICHARRONERIA').feed(1);
+  esc.bold(true).align('center').size(1, 2).text('RESTAURANTE ANTICUCHERIA MATIAS').feed(1);
   esc.size(1, 1).text('NOTA DE VENTA').feed(1);
   esc.line('=');
 
@@ -219,13 +219,11 @@ function buildTicketBuffer(data) {
     }
   }
 
-  // 6. Pie de página personalizado CodeLabs
+  // 6. Pie de página personalizado
   esc.line('=');
   esc.align('center').bold(true);
-  esc.text('!GRACIAS POR SU PREFERENCIA!').feed(1);
-  esc.size(1, 1);
-  esc.text('Created by CodeLabs').feed(1);
-  esc.text('https://codelabs-solutions.com').feed(1);
+  esc.text('Restaurante Anticucheria Matias,').feed(1);
+  esc.text('gracias por su preferencia').feed(1);
   esc.cut();
   esc.openDrawer();
 

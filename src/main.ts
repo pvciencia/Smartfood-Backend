@@ -2,7 +2,6 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import * as express from 'express';
-import * as path from 'path';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -15,7 +14,10 @@ async function bootstrap() {
   const allowedOrigins = rawOrigins.split(',').map((origin) => origin.trim());
 
   app.enableCors({
-    origin: (origin, callback) => {
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
       if (
         !origin ||
         allowedOrigins.includes('*') ||
@@ -44,8 +46,8 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 4000;
   const appUrl = process.env.APP_URL ?? `http://localhost:${port}`;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   console.log(`🚀 Server backend running on ${appUrl} (Port: ${port})`);
   console.log(`🔒 Allowed CORS origins: ${allowedOrigins.join(', ')}`);
 }
-bootstrap();
+void bootstrap();

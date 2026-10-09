@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as path from 'path';
 import * as fs from 'fs';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const PDFDocument = require('pdfkit');
+import PDFDocument from 'pdfkit';
 
 interface ProductItem {
   id: number;
@@ -75,7 +74,7 @@ export class MenuPdfService {
 
   async generateMenuPdf(
     data: MenuData,
-    restaurantName = 'LA CHICHARRONERÍA',
+    restaurantName = 'Restaurante Anticuchería Matías',
   ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
@@ -86,9 +85,9 @@ export class MenuPdfService {
       });
 
       const buffers: Buffer[] = [];
-      doc.on('data', (chunk) => buffers.push(chunk));
+      doc.on('data', (chunk: Buffer) => buffers.push(chunk));
       doc.on('end', () => resolve(Buffer.concat(buffers)));
-      doc.on('error', (err) => reject(err));
+      doc.on('error', (err: Error) => reject(err));
 
       const pageWidth = doc.page.width; // ~595.28
       const pageHeight = doc.page.height; // ~841.89

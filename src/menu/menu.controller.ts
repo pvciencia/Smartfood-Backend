@@ -36,7 +36,8 @@ export class MenuController {
     const buffer = await this.menuService.getPublicMenuPdf();
     res.set({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': 'inline; filename="carta-lachicharroneria.pdf"',
+      'Content-Disposition':
+        'inline; filename="carta-restaurante-anticucheria-matias.pdf"',
       'Content-Length': buffer.length.toString(),
       'Cache-Control':
         'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0',

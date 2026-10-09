@@ -34,7 +34,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Usuario no válido o no encontrado');
     }
 
-    const { password, refreshToken, ...result } = user;
+    const {
+      password: _password,
+      refreshToken: _refreshToken,
+      ...result
+    } = user;
     return result;
   }
 }

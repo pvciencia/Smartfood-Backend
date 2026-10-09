@@ -38,9 +38,8 @@ export class PrinterService {
 
       return { ip, port, paperWidth };
     } catch (error) {
-      this.logger.warn(
-        `Error reading printer config from DB: ${error.message}`,
-      );
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Error reading printer config from DB: ${errorMsg}`);
       return {
         ip: process.env.PRINTER_IP || '192.168.100.100',
         port: parseInt(process.env.PRINTER_PORT || '9100', 10),
@@ -139,11 +138,12 @@ export class PrinterService {
         );
       });
 
-      socket.on('error', (err: any) => {
+      socket.on('error', (err: NodeJS.ErrnoException) => {
+        const errMsg = err.message || 'Error desconocido';
         this.logger.error(
-          `Error de socket en ${host}:${port}: ${err.message} (${err.code})`,
+          `Error de socket en ${host}:${port}: ${errMsg} (${err.code || 'SIN_CODIGO'})`,
         );
-        let detail = err.message;
+        let detail = errMsg;
         if (err.code === 'ECONNREFUSED') {
           detail = `Conexion rechazada en ${host}:${port}. Verifica la IP y que el puerto 9100 este habilitado en la impresora.`;
         } else if (err.code === 'EHOSTUNREACH' || err.code === 'ENETUNREACH') {
@@ -251,7 +251,7 @@ export class PrinterService {
     builder
       .separator()
       .align('center')
-      .textLn('FoodCore POS - Cocina')
+      .textLn('SMARTFOOD POS - COCINA')
       .feed(2)
       .cut();
 
@@ -271,14 +271,13 @@ export class PrinterService {
       hour: '2-digit',
       minute: '2-digit',
     });
-    const methodStr = (dto.payment?.method || 'EFECTIVO').toUpperCase();
 
     builder
       .init()
       .align('center')
       .bold(true)
       .size(1, 2)
-      .textLn('LA CHICHARRONERIA')
+      .textLn('RESTAURANTE ANTICUCHERIA MATIAS')
       .size(1, 1)
       .bold(false)
       .textLn('NOTA DE VENTA')
@@ -380,11 +379,9 @@ export class PrinterService {
       .doubleSeparator()
       .align('center')
       .bold(true)
-      .textLn('!GRACIAS POR SU PREFERENCIA!')
+      .textLn('Restaurante Anticucheria Matias,')
+      .textLn('gracias por su preferencia')
       .bold(false)
-      .size(1, 1)
-      .textLn('Created by CodeLabs')
-      .textLn('https://codelabs-solutions.com')
       .feed(2)
       .cut();
 
