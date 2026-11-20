@@ -9,6 +9,7 @@ import { CreateTableDto } from './dto/create-table.dto';
 import { CreateRoundDto } from './dto/create-round.dto';
 import { CloseTableDto } from './dto/close-table.dto';
 import { CombineTablesDto } from './dto/combine-tables.dto';
+import { OpenTableDto } from './dto/open-table.dto';
 import { TableStatus, OrderStatus, PaymentMethod } from '@prisma/client';
 
 @Injectable()
@@ -352,6 +353,7 @@ export class TablesService {
         orders: {
           where: { status: OrderStatus.OPEN },
           include: {
+            customer: true,
             waiter: {
               select: {
                 id: true,
@@ -381,6 +383,16 @@ export class TablesService {
             .trim() || activeOrder.waiter.email
         : undefined;
 
+      const customerObj =
+        activeOrder?.customer ||
+        (activeOrder?.customerName
+          ? {
+              id: activeOrder.customerId || 0,
+              dni: activeOrder.customerDni || '',
+              name: activeOrder.customerName || '',
+            }
+          : undefined);
+
       return {
         id: t.id,
         label: t.label,
@@ -391,10 +403,18 @@ export class TablesService {
         parentTableLabel: t.parentTable?.label,
         joinedTables: t.joinedTables.map((j) => ({ id: j.id, label: j.label })),
         waiter: waiterName,
+        customer: customerObj,
+        customerName: activeOrder?.customerName || activeOrder?.customer?.name,
+        customerDni: activeOrder?.customerDni || activeOrder?.customer?.dni,
         activeOrder: activeOrder
           ? {
               id: activeOrder.id,
               waiter: waiterName,
+              customer: customerObj,
+              customerName:
+                activeOrder.customerName || activeOrder.customer?.name,
+              customerDni:
+                activeOrder.customerDni || activeOrder.customer?.dni,
               openedAt: activeOrder.openedAt,
               totalAmount: Number(activeOrder.totalAmount),
               rounds: activeOrder.rounds.map((r) => ({
@@ -483,12 +503,40 @@ export class TablesService {
     return this.prisma.table.delete({ where: { id } });
   }
 
-  async openTable(tableId: number, userId: number) {
+  async openTable(
+    tableId: number,
+    dto: OpenTableDto | undefined,
+    userId: number,
+  ) {
     const table = await this.prisma.table.findUnique({
       where: { id: tableId },
     });
     if (!table) {
       throw new NotFoundException('Mesa no encontrada');
+    }
+
+    let customerId: number | null = null;
+    let customerName: string | null = null;
+    let customerDni: string | null = null;
+
+    if (dto?.customerDni && dto?.customerName) {
+      customerDni = dto.customerDni.trim();
+      customerName = dto.customerName.trim();
+      const customer = await this.prisma.customer.upsert({
+        where: { dni: customerDni },
+        update: {
+          name: customerName,
+          ...(dto.customerPhone ? { phone: dto.customerPhone.trim() } : {}),
+          ...(dto.customerEmail ? { email: dto.customerEmail.trim() } : {}),
+        },
+        create: {
+          dni: customerDni,
+          name: customerName,
+          phone: dto.customerPhone?.trim() || null,
+          email: dto.customerEmail?.trim() || null,
+        },
+      });
+      customerId = customer.id;
     }
 
     let activeOrder = await this.prisma.order.findFirst({
@@ -502,6 +550,18 @@ export class TablesService {
           waiterId: userId,
           status: OrderStatus.OPEN,
           totalAmount: 0,
+          customerId,
+          customerName,
+          customerDni,
+        },
+      });
+    } else if (customerId) {
+      activeOrder = await this.prisma.order.update({
+        where: { id: activeOrder.id },
+        data: {
+          customerId,
+          customerName,
+          customerDni,
         },
       });
     }
@@ -509,6 +569,50 @@ export class TablesService {
     await this.prisma.table.update({
       where: { id: tableId },
       data: { status: TableStatus.OCCUPIED },
+    });
+
+    return this.getTableDetail(tableId);
+  }
+
+  async updateTableCustomer(tableId: number, dto: OpenTableDto) {
+    const activeOrder = await this.prisma.order.findFirst({
+      where: { tableId, status: OrderStatus.OPEN },
+    });
+    if (!activeOrder) {
+      throw new NotFoundException('No hay comanda abierta en esta mesa');
+    }
+
+    let customerId: number | null = null;
+    let customerName: string | null = null;
+    let customerDni: string | null = null;
+
+    if (dto?.customerDni && dto?.customerName) {
+      customerDni = dto.customerDni.trim();
+      customerName = dto.customerName.trim();
+      const customer = await this.prisma.customer.upsert({
+        where: { dni: customerDni },
+        update: {
+          name: customerName,
+          ...(dto.customerPhone ? { phone: dto.customerPhone.trim() } : {}),
+          ...(dto.customerEmail ? { email: dto.customerEmail.trim() } : {}),
+        },
+        create: {
+          dni: customerDni,
+          name: customerName,
+          phone: dto.customerPhone?.trim() || null,
+          email: dto.customerEmail?.trim() || null,
+        },
+      });
+      customerId = customer.id;
+    }
+
+    await this.prisma.order.update({
+      where: { id: activeOrder.id },
+      data: {
+        customerId,
+        customerName,
+        customerDni,
+      },
     });
 
     return this.getTableDetail(tableId);
@@ -715,6 +819,25 @@ export class TablesService {
       });
     }
 
+    // If customer data is provided in dto, link customer to order
+    let finalCustomerId = activeOrder.customerId;
+    let finalCustomerName = activeOrder.customerName;
+    let finalCustomerDni = activeOrder.customerDni;
+
+    if (dto.customerId) {
+      finalCustomerId = dto.customerId;
+    }
+    if (dto.customerDni && dto.customerName) {
+      finalCustomerDni = dto.customerDni.trim();
+      finalCustomerName = dto.customerName.trim();
+      const cust = await this.prisma.customer.upsert({
+        where: { dni: finalCustomerDni },
+        update: { name: finalCustomerName },
+        create: { dni: finalCustomerDni, name: finalCustomerName },
+      });
+      finalCustomerId = cust.id;
+    }
+
     // Close Order & Free Table
     await this.prisma.order.update({
       where: { id: activeOrder.id },
@@ -722,6 +845,9 @@ export class TablesService {
         status: OrderStatus.CLOSED,
         totalAmount: finalTotal,
         closedAt: new Date(),
+        customerId: finalCustomerId,
+        customerName: finalCustomerName,
+        customerDni: finalCustomerDni,
       },
     });
 

@@ -85,4 +85,16 @@ export class CloseTableDto {
     quantity: number;
     notes?: string;
   }[];
+
+  @IsOptional()
+  @IsString()
+  customerName?: string;
+
+  @IsOptional()
+  @IsString()
+  customerDni?: string;
+
+  @IsOptional()
+  @IsNumber()
+  customerId?: number;
 }

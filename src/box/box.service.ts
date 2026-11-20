@@ -74,6 +74,7 @@ export class BoxService {
     const orders = await this.prisma.order.findMany({
       where,
       include: {
+        customer: true,
         table: { include: { floor: true } },
         waiter: {
           select: { id: true, firstName: true, lastName: true, email: true },
@@ -159,6 +160,22 @@ export class BoxService {
 
       const primaryPayment = mappedPayments[0] || undefined;
 
+      const customerObj = o.customer
+        ? {
+            id: o.customer.id,
+            dni: o.customer.dni,
+            name: o.customer.name,
+            phone: o.customer.phone,
+            email: o.customer.email,
+          }
+        : o.customerName
+          ? {
+              id: o.customerId || 0,
+              dni: o.customerDni || '',
+              name: o.customerName,
+            }
+          : undefined;
+
       return {
         id: o.id.toString(),
         tableId: o.tableId,
@@ -166,6 +183,9 @@ export class BoxService {
         floorName: o.table.floor?.name || 'Piso',
         waiter: waiterName,
         waiterId: o.waiterId,
+        customer: customerObj,
+        customerName: o.customerName || o.customer?.name,
+        customerDni: o.customerDni || o.customer?.dni,
         cashierName,
         isGrouped: o.combinedTableIds && o.combinedTableIds.length > 1,
         total: Number(o.totalAmount),
@@ -189,6 +209,7 @@ export class BoxService {
     const order = await this.prisma.order.findUnique({
       where: { id },
       include: {
+        customer: true,
         table: { include: { floor: true } },
         waiter: {
           select: { id: true, firstName: true, lastName: true, email: true },
@@ -219,6 +240,22 @@ export class BoxService {
         .filter(Boolean)
         .join(' ')
         .trim() || order.waiter.email;
+
+    const customerObj = order.customer
+      ? {
+          id: order.customer.id,
+          dni: order.customer.dni,
+          name: order.customer.name,
+          phone: order.customer.phone,
+          email: order.customer.email,
+        }
+      : order.customerName
+        ? {
+            id: order.customerId || 0,
+            dni: order.customerDni || '',
+            name: order.customerName,
+          }
+        : undefined;
 
     const mappedPayments = (order.payments || []).map((p) => {
       const pCashier = p.cashier
@@ -251,6 +288,9 @@ export class BoxService {
       tableLabel: order.table.label,
       floorName: order.table.floor?.name || 'Piso',
       waiter: waiterName,
+      customer: customerObj,
+      customerName: order.customerName || order.customer?.name,
+      customerDni: order.customerDni || order.customer?.dni,
       total: Number(order.totalAmount),
       closedAt: order.closedAt || order.updatedAt,
       payment: primaryPayment,

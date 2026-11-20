@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -16,7 +17,7 @@ import { CreateFloorDto } from './dto/create-floor.dto';
 import { CreateTableDto } from './dto/create-table.dto';
 import { CreateRoundDto } from './dto/create-round.dto';
 import { CloseTableDto } from './dto/close-table.dto';
-
+import { OpenTableDto } from './dto/open-table.dto';
 import { CombineTablesDto } from './dto/combine-tables.dto';
 
 @Controller('tables')
@@ -85,9 +86,18 @@ export class TablesController {
   @Post(':id/open')
   openTable(
     @Param('id', ParseIntPipe) id: number,
+    @Body() dto: OpenTableDto,
     @GetUser('id') userId: number,
   ) {
-    return this.tablesService.openTable(id, userId);
+    return this.tablesService.openTable(id, dto, userId);
+  }
+
+  @Patch(':id/customer')
+  updateTableCustomer(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: OpenTableDto,
+  ) {
+    return this.tablesService.updateTableCustomer(id, dto);
   }
 
   @Post(':id/rounds')

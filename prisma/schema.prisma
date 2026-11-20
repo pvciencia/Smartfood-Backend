@@ -151,6 +151,10 @@ model Order {
   table            Table       @relation(fields: [tableId], references: [id], onDelete: Restrict)
   waiterId         Int
   waiter           User        @relation("OrderWaiter", fields: [waiterId], references: [id], onDelete: Restrict)
+  customerId       Int?
+  customer         Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName     String?
+  customerDni      String?
   status           OrderStatus @default(OPEN)
   isArchived       Boolean     @default(false)
   archivedAt       DateTime?
@@ -167,6 +171,7 @@ model Order {
 
   @@index([tableId])
   @@index([waiterId])
+  @@index([customerId])
   @@index([status])
   @@index([isArchived])
 }
@@ -273,4 +278,19 @@ model BoxArchive {
   totalClosedOrders Int      @default(0)
   snapshotData      Json
   createdAt         DateTime @default(now())
+}
+
+model Customer {
+  id        Int      @id @default(autoincrement())
+  dni       String   @unique
+  name      String
+  phone     String?
+  email     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders    Order[]
+
+  @@index([dni])
+  @@index([name])
 }
